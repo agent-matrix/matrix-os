@@ -57,7 +57,9 @@ For private deployment, the operator generates distinct random high-entropy cred
 
 Add Codex as another separate verifier identity if needed. Store only each participant's own scoped credential in its approved credential manager, or use its existing authorized GitHub connection instead. Never paste secrets into a chat, repo, browser URL or command history. Rotations require reconfiguration/restart. The gateway supports one trust domain and a single SQLite writer service, not multi-tenant production RBAC.
 
-### API example (JSON request bodies, authorization Bearer credential via approved client)
+### API example (JSON request bodies, gateway credential via approved client)
+
+Send the gateway token in `X-Matrix-Token: <token>`. On a **private** Hugging Face Space this is required, because the platform itself reads `Authorization: Bearer <hf token>` to let the caller reach the Space at all. Where no platform login sits in front (local runs), `Authorization: Bearer <gateway token>` also works. If `X-Matrix-Token` is present it is the only gateway credential considered.
 
 | Endpoint | Role | Body / semantics |
 |---|---|---|

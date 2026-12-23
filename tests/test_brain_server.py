@@ -134,5 +134,40 @@ class BrainTest(unittest.TestCase):
         self.assertEqual(self.call("/v1/tasks/task-1/implementation","claude-code",{**IMPLEMENT,"commit":"abc123"})[0],400)
 
 
+# Private HF Spaces use `Authorization` for the caller's HF token, so the
+# gateway token can travel in `X-Matrix-Token` instead.
+def _raw(self, path, headers):
+    try:
+        return urlopen(Request(self.url + path, headers=headers), timeout=3).status
+    except HTTPError as exc:
+        return exc.code
+
+
+def _test_x_matrix_token_authenticates_alongside_a_foreign_bearer(self):
+    headers = {"Authorization": "Bearer hf_platform_token_not_for_the_gateway",
+               "X-Matrix-Token": TOKENS["owner"]}
+    self.assertEqual(_raw(self, "/v1/tasks", headers), 200)
+
+
+def _test_bad_x_matrix_token_is_rejected_even_with_a_valid_bearer(self):
+    headers = {"Authorization": "Bearer " + TOKENS["owner"], "X-Matrix-Token": "wrong"}
+    self.assertEqual(_raw(self, "/v1/tasks", headers), 401)
+
+
+def _test_empty_x_matrix_token_is_rejected(self):
+    self.assertEqual(_raw(self, "/v1/tasks", {"X-Matrix-Token": ""}), 401)
+
+
+def _test_bearer_alone_still_works(self):
+    self.assertEqual(_raw(self, "/v1/tasks", {"Authorization": "Bearer " + TOKENS["owner"]}), 200)
+
+
+for _t in (_test_x_matrix_token_authenticates_alongside_a_foreign_bearer,
+           _test_bad_x_matrix_token_is_rejected_even_with_a_valid_bearer,
+           _test_empty_x_matrix_token_is_rejected, _test_bearer_alone_still_works):
+    setattr(BrainTest, _t.__name__[1:], _t)
+del _t
+
+
 if __name__ == "__main__":
     unittest.main()

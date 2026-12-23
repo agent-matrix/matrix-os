@@ -80,12 +80,23 @@ class Identities:
             tokens.add(token)
             self.entries[name] = (role, hashlib.sha256(token.encode()).digest())
 
-    def authenticate(self, authorization):
-        if not isinstance(authorization, str) or not authorization.startswith("Bearer "):
+    def authenticate(self, authorization, matrix_token=None):
+        """Check a gateway token.
+
+        On a private Hugging Face Space the platform itself needs the
+        caller's HF token in `Authorization`, so the gateway token travels in
+        `X-Matrix-Token` there. Elsewhere `Authorization: Bearer` still works.
+        If `X-Matrix-Token` is present it is the only credential considered.
+        """
+        if matrix_token is not None:
+            token = matrix_token
+        elif isinstance(authorization, str) and authorization.startswith("Bearer "):
+            token = authorization[7:]
+        else:
             raise Rejected(401, "authentication required")
-        if len(authorization) > 300:
+        if not isinstance(token, str) or not token or len(token) > 300:
             raise Rejected(401, "authentication required")
-        supplied = hashlib.sha256(authorization[7:].encode()).digest()
+        supplied = hashlib.sha256(token.encode()).digest()
         match = None
         for name, (role, digest) in self.entries.items():
             if hmac.compare_digest(supplied, digest):
@@ -334,7 +345,8 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
                                    "execution_enabled": False})
             # Explicit route allowlist. Do not mount Matrix OS's local /api/run.
             if path == "/v1/tasks" or path.startswith("/v1/tasks/"):
-                actor = identities.authenticate(self.headers.get("Authorization"))
+                actor = identities.authenticate(self.headers.get("Authorization"),
+                                                self.headers.get("X-Matrix-Token"))
                 if path == "/v1/tasks":
                     if method == "GET":
                         query = parse_qs(parsed.query, keep_blank_values=True)
