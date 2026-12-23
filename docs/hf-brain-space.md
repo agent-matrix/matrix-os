@@ -83,6 +83,17 @@ The root README HF front matter selects Docker and port 7860. The Dockerfile run
 
 References: [Docker Spaces](https://huggingface.co/docs/hub/spaces-sdks-docker), [Space configuration](https://huggingface.co/docs/hub/spaces-config-reference), [Spaces overview](https://huggingface.co/docs/hub/spaces-overview).
 
+## Matrix Knowledge and public Matrix Chat
+
+[Matrix Knowledge](https://github.com/ruslanmv/matrix-knowledge) already supplies a private HTTP team coordinator (`matrix-knowledge serve NAME`): sessions with scoped tokens, direct messages/inboxes, task claims/renewal/results and source search. Reuse it as the asynchronous transport and shared project-memory service rather than building another generic queue. Matrix OS is the authority for the implementation → independent verification state, commit association and governance; the knowledge coordinator is a mailbox/search service, not an approver. A future adapter can map the existing issue relay's unique message IDs to Matrix Knowledge session/messages and these ledger event IDs. Claims or task completion in Matrix Knowledge do not by themselves authorize Matrix OS state changes, merges or deployments.
+
+Keep two data boundaries:
+
+- **Private brain and team memory:** private Matrix OS Space, private Matrix Knowledge collection/coordinator, authenticated project participants, separate scoped credentials and retention. Keep private coordination data out of public embeddings, traces and widget indexes. The existing private GitHub issue remains fallback for agents that cannot access the HTTP coordinator.
+- **Public chat:** [Matrix AI PR #4](https://github.com/agent-matrix/matrix-ai/pull/4) provides a standalone public widget server using a reviewed public README allowlist, optional Qdrant retrieval, OllaBridge generation and Langfuse operational telemetry. [Website PR #1](https://github.com/agent-matrix/agent-matrix.github.io/pull/1) consumes its verified HTTPS chat endpoint. Public chat may eventually interrogate a curated, explicitly approved **public-only** brain status projection; never expose the private brain ledger, model credentials, task/approval/execution endpoints, private memory or raw reports to website visitors. Validate citations, unsupported queries, final response status, real model/trace delivery, quota and CORS from the actual website before enabling the widget.
+
+The proposed public service and private coordinator are separate deploys. No connection to Qdrant, OllaBridge, Langfuse or Matrix Knowledge is enabled automatically by this PR. Do not mix public and internal collections. Keep the public Space root dedicated to the widget server and reserve a new private Space for the brain gateway.
+
 ## Next integration
 
 Extend the gateway through reviewed, contract-bound adapters to the existing global cognitive kernel (including Guardian/Treasury and MatrixLab proof obligations). Feed sanitized, authorized evidence to Matrix Context only after scope and privacy checks. Add a reviewed GitHub App adapter for a private mailbox or existing participant connector; no model session credentials in Matrix OS. Real API compatibility, distinct participant access, hosting, durability and production authority must be demonstrated independently before exposing any effectful execution route.
