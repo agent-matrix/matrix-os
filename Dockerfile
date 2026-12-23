@@ -1,0 +1,20 @@
+FROM python:3.12-slim
+
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PIP_NO_CACHE_DIR=1 \
+    MATRIX_OS_HOME=/app MATRIX_BRAIN_HOST=0.0.0.0 PORT=7860 \
+    MATRIX_BRAIN_DB=/home/matrix/data/brain.sqlite3
+
+WORKDIR /app
+RUN useradd --create-home --uid 1000 matrix && mkdir -p /home/matrix/data \
+    && chown -R matrix:matrix /home/matrix/data
+COPY pyproject.toml README.md LICENSE ./
+COPY matrix_os/ matrix_os/
+COPY contracts/ contracts/
+COPY policies/ policies/
+COPY evals/ evals/
+RUN python -m pip install --no-cache-dir .
+
+USER matrix
+EXPOSE 7860
+# Deliberately do not use matrix-os serve: that local console exposes /api/run.
+CMD ["python", "-m", "matrix_os.brain_server"]
