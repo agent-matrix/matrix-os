@@ -43,7 +43,21 @@ python -m pytest -q
 python -m matrix_os.brain_server
 ```
 
-Open `http://127.0.0.1:7860`; `GET /api/health` returns `locked` with no identities. Only the non-sensitive landing/health route is public. HTTP has no direct kernel execution or approval endpoint. The original CLI and local developer console are unchanged; **do not expose the local console remotely**.
+Open `http://127.0.0.1:7860`; `GET /api/health` returns `locked` with no identities. Only the sign-in page and the health route are public. HTTP has no direct kernel execution or approval endpoint. The original CLI and local developer console are unchanged; **do not expose the local console remotely**.
+
+### The dashboard
+
+The page at `/` is the admin dashboard. Sign in with a gateway token; it is kept in the page's memory only.
+
+| Section | Shows | You can |
+|---|---|---|
+| Overview | What needs attention, live system status, open tasks, AI use in 24 hours | Open each problem |
+| Systems | Website, Hub API, a real catalog search, Matrix AI, MatrixLab, and the last run of each GitHub workflow | Open the system, or its "Run workflow" page on GitHub |
+| Tasks | The ledger and each task's history | Create or cancel (operator), record work (engineer), record a check (verifier) |
+| AI activity | Langfuse figures for 24 hours (operator only) | Open a trace |
+| Access | Your role and the people with access | – |
+
+It starts nothing itself: deployments and imports are run on GitHub with the owner's login. The status checks (`matrix_os/brain_systems.py`) read a fixed list of public addresses, send no credential, follow no redirect, and are cached for one minute (ten for GitHub). New read-only routes: `/api/session`, `/api/services` and `/api/workflows`; all need a token.
 
 For private deployment, the operator generates distinct random high-entropy credentials and sets the server-only secret `MATRIX_BRAIN_IDENTITIES` as JSON with this shape (placeholders, not usable secrets):
 

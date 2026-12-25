@@ -331,8 +331,8 @@ class Ledger:
 
 # This public static page contains no task body, agent identity, or service
 # secret; ledger data is fetched client-side with the operator's token.
-from . import brain_monitor  # noqa: E402
-from .brain_ui import INDEX, MONITOR  # noqa: E402
+from . import brain_monitor, brain_systems  # noqa: E402
+from .brain_ui import INDEX  # noqa: E402
 
 # The Space UI is framed by huggingface.co; everything else stays same-origin.
 HTML_HEADERS = {
@@ -392,10 +392,20 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
         def handle_route(self, method):
             parsed = urlsplit(self.path)
             path = parsed.path
-            if method == "GET" and path == "/":
+            if method == "GET" and path in ("/", "/monitor"):  # /monitor opens the Activity view
                 return self.reply(INDEX, content_type="text/html; charset=utf-8")
-            if method == "GET" and path == "/monitor":
-                return self.reply(MONITOR, content_type="text/html; charset=utf-8")
+            if method == "GET" and path in ("/api/session", "/api/services", "/api/workflows"):
+                name, role = identities.authenticate(self.headers.get("Authorization"),
+                                                     self.headers.get("X-Matrix-Token"))
+                if path == "/api/services":
+                    return self.reply(brain_systems.services())
+                if path == "/api/workflows":
+                    return self.reply(brain_systems.workflows())
+                session = {"name": name, "role": role}
+                if role == "operator":  # to assign a new task
+                    session["people"] = {r: sorted(n for n, (x, _d) in identities.entries.items() if x == r)
+                                         for r in ("engineer", "verifier")}
+                return self.reply(session)
             if method == "GET" and path == "/api/monitor":
                 # Project-wide telemetry: operators only.
                 _name, role = identities.authenticate(self.headers.get("Authorization"),
