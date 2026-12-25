@@ -128,6 +128,7 @@ class ConnectorsTest(unittest.TestCase):
         self.assertEqual(brain_chat.status_note(), "")
         with patch.object(brain_systems._services, "data", {"items": [{"name": "Hub API", "detail": "Working"}]}):
             self.send()
+            self.assertIn("docker logs --tail 60 matrix-hub", brain_chat.SYSTEM)
             self.assertIn("Hub API: Working", self.seen("/v1/chat/completions")[0][2]["messages"][0]["content"])
 
     def test_a_failing_search_does_not_stop_the_chat(self):
