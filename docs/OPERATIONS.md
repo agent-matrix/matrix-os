@@ -81,7 +81,7 @@ sudo iptables -t nat -D PREROUTING -p tcp --dport 80 -j REDIRECT --to-ports 22
 
 ## Use the knowledge
 
-Add a public GitHub repository, website or page under Knowledge and wait for "Ready". In Chat, tick "Look it up in my knowledge". Press "Read again" when a source has changed. Leave very large repositories out: a source is limited to 20,000 passages.
+Add a public GitHub repository, website or page under Knowledge and wait for "Ready". In Chat, leave "Use my knowledge" ticked. Press "Read again" when a source has changed. Leave very large repositories out: a source is limited to 20,000 passages.
 
 ## Update the dashboard
 

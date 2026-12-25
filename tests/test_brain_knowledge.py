@@ -188,11 +188,12 @@ class KnowledgeTest(unittest.TestCase):
     def test_chat_uses_it_only_when_asked(self):
         self.add()
         asked = []
-        with patch.object(brain_chat, "ask", lambda q: asked.append(q) or "Use pip."):
+        with patch.object(brain_chat, "ask", lambda q: asked.append(q) or "Use pip.\nUSED: 1"):
             plain = self.call("/api/chat", "owner", {"chat": "", "message": "install with pip?"})[1]
             found = self.call("/api/chat", "owner", {"chat": plain["chat"], "message": "install with pip?",
                                                     "knowledge": True})[1]
         self.assertEqual((asked[0], plain["answer"]), ("install with pip?", "Use pip."))
+        self.assertNotIn("USED", found["answer"])
         self.assertIn("Install Matrix CLI with pip.", asked[1])
         self.assertTrue(asked[1].endswith("install with pip?"))
         self.assertIn("[Install](https://example.org/install)", found["answer"])
@@ -200,6 +201,6 @@ class KnowledgeTest(unittest.TestCase):
     def test_long_questions_still_fit(self):
         hits = [{"title": "t", "url": "https://example.org/", "text": "w " * 2000}] * 5
         message = "z" * brain_chat.MAX_MESSAGE
-        found = brain_chat.excerpts(hits, brain_chat.MAX_QUESTION - len(message) - 300)
+        found = brain_chat.excerpts(hits, brain_chat.MAX_QUESTION - len(message) - 700)
         history = [{"role": "user", "content": "x" * 900}] * 5
         self.assertLessEqual(len(brain_chat.with_history(history, message, found)), brain_chat.MAX_QUESTION)
