@@ -107,12 +107,15 @@ main{padding:28px clamp(16px,3.2vw,44px) 60px;max-width:1240px;width:100%}
 .msg>:is(.code,p,ul,ol,pre,table,blockquote,h1,h2,h3,h4)+*{margin-top:12px}.msg ul,.msg ol{padding-left:22px;list-style:revert}.msg :is(h1,h2,h3,h4){font-size:16px}
 .msg table{border-collapse:collapse;display:block;overflow:auto}.msg :is(td,th){border:1px solid var(--line);padding:5px 10px;text-align:left}
 .code{border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-top:12px}.code pre{margin:0;padding:12px 14px;overflow:auto;background:var(--bg)}.code pre code{overflow-wrap:normal}
-.code .tools{padding:6px 8px;border-top:1px solid var(--line)}.code button{min-height:32px;padding:0 10px;font-size:14px}
+.code .tools{padding:6px 8px;border-top:1px solid var(--line)}.msg .code.one{display:flex;align-items:center;background:var(--bg)}.msg .code.one pre{flex:1;min-width:0}.msg .code.one .tools{border:0;flex-wrap:nowrap;flex:none}
+.msg .foot{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin-top:12px;color:var(--muted);font-size:14px}.msg .foot button{min-height:32px;padding:0 10px;font-size:14px}.msg .sources{color:var(--muted);font-size:14px}
+.dots i{display:inline-block;width:7px;height:7px;margin-right:5px;border-radius:50%;background:var(--muted);animation:dot 1.2s infinite}.dots i:nth-child(2){animation-delay:.2s}.dots i:nth-child(3){animation-delay:.4s}@keyframes dot{0%,60%,100%{opacity:.25}30%{opacity:1}}@media(prefers-reduced-motion:reduce){.dots i{animation:none}}
+.ideas{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}.hello{margin:auto;text-align:center;display:grid;gap:18px}.hello b{font-size:20px}.code button{min-height:32px;padding:0 10px;font-size:14px}
 .talk form{border-top:1px solid var(--line);padding:12px;display:grid;gap:8px}.talk .send{display:flex;gap:8px;align-items:flex-end}.talk textarea{min-height:46px;height:46px;max-height:180px;resize:none}
 .talk .send button{min-height:46px}
 details>summary{cursor:pointer}dialog{border:1px solid var(--line);border-radius:14px;padding:0;background:var(--panel);color:var(--ink);width:min(560px,calc(100vw - 32px))}dialog::backdrop{background:rgba(5,12,9,.5)}
 dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}.end{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
-@media(max-width:900px){.chat{grid-template-columns:minmax(0,1fr);height:auto}.chat .past{max-height:180px}.talk{height:max(420px,calc(100vh - 240px))}}
+@media(max-width:900px){.chat{grid-template-columns:minmax(0,1fr);height:auto}.chat .past{max-height:180px}.talk{height:max(420px,calc(100vh - 240px))}.msg .code.one{display:block}.msg .code.one .tools{border-top:1px solid var(--line)}}
 @media(max-width:1020px){.cols{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:760px){
   #app{display:block}aside{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line);padding:12px 16px 8px;display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center}
@@ -597,7 +600,7 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
   function buildChat(){
     var past = el("section.panel.past", null, el("header", null, el("h2", null, "History"), el("button", {type: "button", id: "newchat", style: "min-height:36px", on: function(){ openChat(""); }}, "New chat")), el("div", {id: "past"}));
     var ask = el("textarea", {id: "ask", maxlength: 3000, rows: 1, "aria-label": "Message", placeholder: "Ask about your servers, MatrixHub or anything else"});
-    var f = el("form", {id: "askform"}, el("div.send", null, ask, el("button.primary", {type: "submit", id: "send"}, "Send")), el("label.tools", {id: "useknow", hidden: !me.knowledge, style: "font-weight:500;cursor:pointer"}, el("input", {type: "checkbox", id: "know", style: "width:18px;height:18px;min-height:0"}), "Look it up in my knowledge"), el("p.help", {style: "margin:0"}, "The assistant can be wrong and cannot see or run anything on your servers. Don't paste passwords or keys."));
+    var f = el("form", {id: "askform"}, el("div.send", null, ask, el("button.primary", {type: "submit", id: "send"}, "Send")), el("div", {style: "display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center"}, el("label.tools", {id: "useknow", hidden: !me.knowledge, style: "font-weight:500;cursor:pointer;margin:0"}, el("input", {type: "checkbox", id: "know", checked: me.knowledge, style: "width:18px;height:18px;min-height:0"}), "Use my knowledge"), el("p.help", {style: "margin:0"}, "It can be wrong and can't run anything itself. Don't paste passwords or keys.")));
     chatBox.appendChild(past); chatBox.appendChild(el("section.panel.talk", null, el("div.log", {id: "log", "aria-live": "polite"}), f));
     ask.addEventListener("input", grow);
     ask.addEventListener("keydown", function(e){ if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); f.requestSubmit(); } });
@@ -605,7 +608,9 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
     welcome(); loadChats();
   }
   function grow(){ var a = $("ask"); a.style.height = "46px"; a.style.height = Math.min(180, a.scrollHeight + 2) + "px"; }
-  function welcome(){ $("log").textContent = ""; $("log").appendChild(el("p.empty", null, "Ask a question to start. Commands in an answer can be put into your open terminal.")); }
+  function welcome(){ $("log").textContent = ""; var ideas = el("div.ideas");
+    ["Is everything working?", "How do I see free disk space?", "How do I install Matrix CLI?", "How do I read the Hub's latest logs?"].forEach(function(q){ ideas.appendChild(el("button", {type: "button", on: function(){ $("ask").value = q; sendChat(); }}, q)); });
+    $("log").appendChild(el("div.hello", null, el("b", null, "How can I help?"), ideas)); }
   function loadChats(){ api("/api/chat").then(function(d){ chats = d.chats; drawChats(); }, function(e){ if (!e.stale) { $("past").textContent = ""; $("past").appendChild(el("p.empty", null, e.message)); } }); }
   function drawChats(){
     var p = $("past"); p.textContent = ""; if (!chats.length) p.appendChild(el("p.empty", null, "No chats yet."));
@@ -613,35 +618,40 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
   }
   function openChat(id){
     if (asking) return; chatId = id; var mine = ++chatSeq; if (chats) drawChats(); welcome(); $("ask").focus(); if (!id) return;
-    $("log").firstChild.textContent = "Loading…";
+    $("log").textContent = ""; $("log").appendChild(el("p.empty", null, "Loading…"));
     api("/api/chat/" + id).then(function(d){
       if (mine !== chatSeq) return; $("log").textContent = "";
       $("log").appendChild(el("div.tools", {style: "justify-content:flex-end"}, el("button.quiet.danger", {type: "button", on: function(){ if (confirm("Delete this chat for good?")) api("/api/chat/" + id + "/remove", {}).then(function(){ openChat(""); loadChats(); }, function(e){ if (!e.stale) alert(e.message); }); }}, "Delete chat")));
-      return Promise.all(d.messages.map(function(m){ return say(m.role, m.content); }));
+      return Promise.all(d.messages.map(function(m){ return say(m.role, m.content); })).then(function(){ $("log").scrollTop = $("log").scrollHeight; });
     }).catch(function(e){ if (!e.stale && mine === chatSeq) { $("log").textContent = ""; $("log").appendChild(el("p.empty", null, e.message)); } });
   }
   function say(role, content){
-    var m = el("div.msg." + (role === "user" ? "user" : "ai")), log = $("log"); log.appendChild(m); m.textContent = content; log.scrollTop = log.scrollHeight;
-    if (role === "user") return Promise.resolve(m);
+    var m = el("div.msg." + (role === "user" ? "user" : "ai")), log = $("log"); log.appendChild(m); m.textContent = content;
+    if (role === "user") { log.scrollTop = log.scrollHeight; return Promise.resolve(m); }
     return Promise.all([need("marked.umd.js"), need("purify.min.js")]).then(function(){
       var clean = DOMPurify.sanitize(marked.parse(content), {RETURN_DOM_FRAGMENT: true, ALLOWED_ATTR: ["href", "start"], ALLOWED_TAGS: ["p", "br", "strong", "em", "del", "a", "ul", "ol", "li", "code", "pre", "blockquote", "h1", "h2", "h3", "h4", "hr", "table", "thead", "tbody", "tr", "th", "td"]});
       Array.prototype.forEach.call(clean.querySelectorAll("a"), function(a){ if (a.protocol !== "https:") a.removeAttribute("href"); a.target = "_blank"; a.rel = "noopener noreferrer"; });
       Array.prototype.forEach.call(clean.querySelectorAll("pre"), function(pre){
-        var code = pre.textContent.trim(), box = el("div.code"), bar = el("div.tools"), copy = el("button", {type: "button", on: function(){ navigator.clipboard.writeText(code).then(function(){ copy.textContent = "Copied"; setTimeout(function(){ copy.textContent = "Copy"; }, 1500); }, function(){ copy.textContent = "Select and copy"; }); }}, "Copy");
+        var code = pre.textContent.trim(), box = el("div.code" + (/\n/.test(code) ? "" : ".one")), bar = el("div.tools"), copy = el("button", {type: "button", on: function(){ navigator.clipboard.writeText(code).then(function(){ copy.textContent = "Copied"; setTimeout(function(){ copy.textContent = "Copy"; }, 1500); }, function(){ copy.textContent = "Select and copy"; }); }}, "Copy");
         pre.parentNode.replaceChild(box, pre); box.appendChild(pre); bar.appendChild(copy);
         // one line only, and never with Enter: the operator reads it and runs it
         if (me.terminal && !/[\x00-\x1f\x7f]/.test(code)) bar.appendChild(el("button", {type: "button", on: function(){ if (!live || !live.id) { alert("Connect to a server in Terminal first."); return; } type(live, code); location.hash = "terminal"; }}, "Put in terminal"));
         box.appendChild(bar);
       });
-      m.textContent = ""; m.appendChild(clean); log.scrollTop = log.scrollHeight; return m;
+      Array.prototype.forEach.call(clean.querySelectorAll("p"), function(p){ if (/^(Sources|Found in your knowledge): /.test(p.textContent) && p.querySelector("a")) p.className = "sources"; });
+      m.textContent = ""; m.appendChild(clean); return m;
     }, function(){ return m; });
   }
   function sendChat(){
     var a = $("ask"), text = a.value.trim(); if (!text || asking) return; asking = true; $("send").disabled = true;
     if (!chatId) $("log").textContent = "";
-    var asked; say("user", text).then(function(m){ asked = m; }); var wait_ = el("p.help", null, "Thinking…"); $("log").appendChild(wait_); a.value = ""; grow(); $("log").scrollTop = $("log").scrollHeight;
+    var asked; say("user", text).then(function(m){ asked = m; }); var wait_ = el("div.dots", {role: "status", "aria-label": "Thinking"}, el("i"), el("i"), el("i")); $("log").appendChild(wait_); a.value = ""; grow(); $("log").scrollTop = $("log").scrollHeight;
     var over = function(){ asking = false; $("send").disabled = false; wait_.remove(); };
-    api("/api/chat", {chat: chatId, message: text, knowledge: $("know").checked}).then(function(d){ over(); chatId = d.chat; loadChats(); return say("assistant", d.answer).then(function(m){ m.appendChild(el("p.help", {style: "margin-top:10px"}, "Answered by " + d.by + ".")); $("log").scrollTop = $("log").scrollHeight; }); },
+    api("/api/chat", {chat: chatId, message: text, knowledge: $("know").checked}).then(function(d){ over(); chatId = d.chat; loadChats(); return say("assistant", d.answer).then(function(m){
+        var c = el("button.quiet", {type: "button", on: function(){ navigator.clipboard.writeText(d.answer).then(function(){ c.textContent = "Copied"; setTimeout(function(){ c.textContent = "Copy answer"; }, 1500); }, function(){ c.textContent = "Select and copy"; }); }}, "Copy answer");
+        m.appendChild(el("div.foot", null, c, el("span", null, d.by)));
+        var log = $("log"); log.scrollTop = Math.min(log.scrollHeight, log.scrollTop + asked.getBoundingClientRect().top - log.getBoundingClientRect().top - 12);   // read from the start
+      }); },
       function(e){ asking = false; if (e.stale) return; over(); if (asked) asked.remove(); if (!a.value) { a.value = text; grow(); } $("log").appendChild(el("p.error", {role: "alert"}, e.message + " Your message is still in the box.")); });
   }
 

@@ -9,7 +9,7 @@ from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from matrix_os import brain_chat, brain_monitor
+from matrix_os import brain_chat, brain_knowledge, brain_monitor, brain_systems
 from tests import test_brain_server as gateway
 
 ENV = {"OLLABRIDGE_API_KEY": "bridge-key", "LANGFUSE_PUBLIC_KEY": "pk", "LANGFUSE_SECRET_KEY": "sk"}
@@ -109,6 +109,34 @@ class ConnectorsTest(unittest.TestCase):
             self.assertEqual(self.send()["answer"], "from the bridge")
         with patch.dict(os.environ, {"LANGFUSE_SECRET_KEY": ""}):
             brain_monitor.record("x", 1)
+
+    def test_only_the_documents_used_are_linked(self):
+        hits = [{"title": f"a/doc-{n}.md", "url": f"https://example.org/{n}", "text": "x"} for n in (1, 2, 3)]
+        self.assertEqual(brain_chat.finish("Yes.\n\nUSED: 2", hits), "Yes.\n\nSources: [a/doc-2.md](https://example.org/2)")
+        for end in ("USED: none", "**USED:** none", "USED: 9", "used: 0"):
+            self.assertEqual(brain_chat.finish("Hello!\n" + end, hits), "Hello!", end)
+        self.assertEqual(brain_chat.finish("No line, `a[1]`", hits), "No line, `a[1]`")
+
+    def test_small_talk_is_not_looked_up(self):
+        for text in ("Hello how are you", "hi!", "Thanks", "ciao, come stai?", "Good morning"):
+            self.assertTrue(brain_chat.small_talk(text), text)
+        for text in ("hello-sse-server", "Hi, how do I install Matrix CLI?", "ok restart it", "why?"):
+            self.assertFalse(brain_chat.small_talk(text), text)
+
+    def test_the_chat_knows_the_last_check_and_never_waits_for_one(self):
+        brain_systems.reset_cache()
+        self.assertEqual(brain_chat.status_note(), "")
+        with patch.object(brain_systems._services, "data", {"items": [{"name": "Hub API", "detail": "Working"}]}):
+            self.send()
+            self.assertIn("docker logs --tail 60 matrix-hub", brain_chat.SYSTEM)
+            self.assertIn("Hub API: Working", self.seen("/v1/chat/completions")[0][2]["messages"][0]["content"])
+
+    def test_a_failing_search_does_not_stop_the_chat(self):
+        failing = patch("matrix_os.brain_knowledge.Engine.search", side_effect=brain_knowledge.KnowledgeError("down"))
+        with failing:
+            code, out = self.call("/api/chat", "owner", {"chat": "", "message": "a question", "knowledge": True})
+        self.assertEqual((code, out["answer"]), (200, "from the bridge"))
+        self.assertIn("without your knowledge", out["by"])
 
     def test_overview(self):
         code, out = self.call("/api/connectors", "owner")

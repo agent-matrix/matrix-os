@@ -155,6 +155,9 @@ class _Cached:
                 self.at = time.monotonic()
             return self.data
 
+    def last(self):
+        return self.data   # no check: whoever asks must not wait
+
 
 _services = _Cached(SERVICE_SECONDS, lambda e: check_service(e), SERVICES)
 _workflows = _Cached(WORKFLOW_SECONDS, lambda e: check_workflow(e), WORKFLOWS)
@@ -172,3 +175,8 @@ def reset_cache():
     for c in (_services, _workflows):
         with c.lock:
             c.at = c.data = None
+
+
+def last_known():
+    """Name and state of everything, from the latest check, or nothing before the first one."""
+    return [row for source in (_services, _workflows) for row in (source.last() or {"items": []})["items"]]

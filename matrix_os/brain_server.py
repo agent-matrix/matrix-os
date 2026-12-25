@@ -427,8 +427,14 @@ class Workspace:
         fields(body, {"chat", "message"})
         message, chat_id = text(body["message"], brain_chat.MAX_MESSAGE).strip(), body["chat"]
         history = self.messages(owner, label(chat_id)) if chat_id else []
-        hits = self.knowledge.search(message) if use_knowledge else []
+        hits, missing = [], ""
+        if use_knowledge and not brain_chat.small_talk(message):
+            try:
+                hits = self.knowledge.search(message)
+            except brain_knowledge.KnowledgeError:
+                missing = ", without your knowledge, which could not be searched"
         answer, by = brain_chat.reply(history, message, hits)
+        by += missing
         with self.connection() as db:
             if chat_id:
                 self._owned(db, owner, chat_id)

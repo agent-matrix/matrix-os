@@ -76,7 +76,7 @@ Deployments and imports are run on GitHub with the owner's login. The status che
 
 - Qdrant builds the search vectors itself, so no embedding service is needed. Search by words always works. Search by meaning is added when the cluster offers Qdrant's inference service with `all-minilm-l6-v2`; the page says which one is active. If that changes later, read the sources again.
 - Sources are read when you add them or press "Read again", one at a time. A source is limited to 20,000 passages.
-- The chat uses the knowledge only while "Look it up in my knowledge" is ticked, and links the documents it was given. Matrix AI receives those excerpts.
+- The chat uses the knowledge while "Use my knowledge" is ticked. The assistant decides which passages fit, and the answer links only the documents that it used. Matrix AI receives those excerpts.
 - A free Qdrant cluster is [suspended after a week without use and deleted after four](https://qdrant.tech/documentation/cloud/create-cluster/). The list of sources is kept in the ledger, so they can be read again.
 
 ### The SSH terminal
