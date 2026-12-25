@@ -625,10 +625,10 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
             raise Rejected(404, "not found")
 
         def knowledge(self, method, parts):
-            """/api/knowledge/...: operators only."""
+            """/api/knowledge/...: everyone with a token can search, operators manage."""
             _name, role = identities.authenticate(self.headers.get("Authorization"),
                                                   self.headers.get("X-Matrix-Token"))
-            if role != "operator":
+            if role != "operator" and parts != ["search"]:
                 raise Rejected(403, "the knowledge engine is restricted to operators")
             if method == "GET" and not parts:
                 return self.reply(knowledge.overview())

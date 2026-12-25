@@ -90,6 +90,34 @@ git archive --prefix=matrix-os/ HEAD | tar x -C /tmp
 hf upload <owner>/<space> /tmp/matrix-os . --repo-type space
 ```
 
+## What survives a restart
+
+| Kept | Where |
+| --- | --- |
+| Settings and secrets of the Space | Hugging Face |
+| Tasks, chats, saved servers, list of sources | Turso |
+| Passages for the search | Qdrant |
+| The forward on a server's port 80 | The `ssh-on-80` service on that server |
+
+Not kept, on purpose: SSH keys and passwords, your sign-in, and open terminal sessions. Without the two `TURSO_` secrets, a restart of the Space also loses the second row.
+
+## Claude Code
+
+Open this repository in Claude Code and approve the `matrix-os` server once. It is defined in `.mcp.json` and needs only Python.
+
+| Tool | Does | Needs a login |
+| --- | --- | --- |
+| `systems_status` | Live state of the systems and GitHub workflows | no |
+| `run_tests` | Runs the test suite (after `pip install -e '.[dev]'`) | no |
+| `dashboard_status` | Is the dashboard up | yes |
+| `list_tasks`, `read_task` | Reads the task ledger | yes |
+| `record_implementation` | Reports a finished commit, after your agreement | yes |
+| `search_knowledge` | Searches the knowledge | yes |
+
+For the tools with a login, set these before starting Claude Code: `MATRIX_OS_TOKEN` (the `claude-code` token from `MATRIX_BRAIN_IDENTITIES`, not the operator's) and `HF_TOKEN` (a Hugging Face read token). `MATRIX_OS_URL` is only needed for another address. In a Claude Code cloud environment, save them as network secrets for the Space's host instead: `X-Matrix-Token` for the first and `Authorization: Bearer` for the second.
+
+The connector cannot merge, deploy, open a server or approve anything.
+
 ## When something fails
 
 | You see | Do this |

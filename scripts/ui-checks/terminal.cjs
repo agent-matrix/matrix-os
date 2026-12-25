@@ -1,0 +1,31 @@
+// Terminal and chat against a real local SSH server. Needs Playwright, sshd and puttygen; use a throwaway user and key.
+//   node terminal.cjs PORT HOST_FINGERPRINT KEY.ppk [SHOTS] ; the key has the passphrase "demo words", user "tuser", sshd on 127.0.0.1:18022
+//   start the preview with MATRIX_TERMINAL_ALLOW_LOCAL=1 so that a local address is accepted
+const { chromium, devices } = require(require("child_process").execSync("npm root -g").toString().trim() + "/playwright");
+const D=(process.argv[5]||require("os").tmpdir())+"/", U="http://127.0.0.1:"+process.argv[2], O="o".repeat(40); let bad=0; const ck=(n,v)=>{if(!v)bad++;console.log((v?"ok   ":"FAIL ")+n)};
+(async()=>{setTimeout(()=>{console.log("TIME");process.exit(2)},75000);
+ const b=await chromium.launch(), c=await b.newContext({viewport:{width:1360,height:860},deviceScaleFactor:2,colorScheme:"light"}); c.setDefaultTimeout(8000); const p=await c.newPage(), errs=[];
+ p.on("pageerror",e=>errs.push(e.message)); p.on("console",m=>{if(m.type()=="error"&&!/40[0139]|502/.test(m.text()))errs.push(m.text())});
+ await p.goto(U+"/#terminal"); await p.fill("#token",O); await p.press("#token","Enter"); await p.waitForSelector("text=No servers yet");
+ await p.click("text=Add a server"); await p.fill("#sname","MatrixHub server"); await p.fill("#shost","127.0.0.1"); await p.fill("#sport","18022"); await p.fill("#suser","tuser"); await p.screenshot({path:D+"t-add.png"}); await p.click("#ssave");
+ await p.waitForSelector("#srv2:not([hidden])"); ck("fingerprint shown",(await p.textContent("#sfp"))===process.argv[3]); await p.click("#ssave"); await p.waitForSelector(".row button:has-text('Connect')");
+ await p.click(".row button:has-text('Connect')"); await p.setInputFiles("#ckey",process.argv[4]); await p.screenshot({path:D+"t-conn.png"}); await p.click("#cgo"); await p.waitForSelector("#nmsg:has-text('passphrase')"); ck("asks for the passphrase",true);
+ await p.fill("#cphrase","demo words"); await p.click("#cgo"); await p.waitForSelector(".xterm"); await p.waitForTimeout(700);
+ const scr=()=>p.evaluate(()=>[...document.querySelectorAll(".xterm-rows>div")].map(x=>x.textContent).join("\n"));
+ await p.keyboard.type("echo $((40+2)) && whoami && tput cols\n"); await p.waitForTimeout(700); let s=await scr(); ck("command runs",/\n42/.test(s)&&/\ntuser/.test(s)); const cols=(s.match(/\n(\d{2,3})\s*\n/g)||[]).pop(); console.log("cols",cols&&cols.trim());
+ await p.keyboard.type("ls --color=always -la / | head -8; printf '\\033[1;32mgreen\\033[0m caffè ✓\\n'\n"); await p.waitForTimeout(700); ck("colour and accents",(await scr()).includes("green caffè ✓"));
+ await p.keyboard.type("seq 1 60000 | tail -n 60000; echo FIN\n"); await p.waitForFunction(()=>document.querySelector(".xterm-rows").textContent.includes("FIN"),null,{timeout:15000}); ck("large output arrives",/60000/.test(await scr()));
+ await p.keyboard.type("clear\n"); await p.waitForTimeout(300); await p.keyboard.type("top -b -n1 | head -8\n"); await p.waitForTimeout(900); await p.screenshot({path:D+"t-live.png"});
+ // chat, answered by the real Matrix AI
+ await p.click('nav a[href="#chat"]'); await p.fill("#ask","Which Linux command shows free disk space? Give only the command in a code block."); await p.press("#ask","Enter"); await p.waitForSelector(".msg.ai, .log .error",{timeout:30000}); await p.waitForTimeout(500); console.log("answer:",(await p.innerText("#log")).slice(-160).replace(/\n/g," | "));
+ await p.fill("#ask","Now explain in a short list how to read its output, and show an example with a pipe to sort."); await p.click("#send"); await p.waitForFunction(()=>document.querySelectorAll(".msg.ai").length==2||document.querySelector(".log .error"),null,{timeout:30000}); await p.waitForTimeout(500); await p.screenshot({path:D+"c-chat.png"});
+ const put=p.locator("button:has-text('Put in terminal')"); console.log("put buttons",await put.count()); if(await put.count()){await put.first().click(); await p.waitForTimeout(800); const t=await scr(); ck("command placed, not run",/df/.test(t)&&!/Filesystem/.test(t)); await p.keyboard.press("Enter"); await p.waitForTimeout(600); ck("runs on Enter",/Filesystem/.test(await scr()));}
+ await p.click('nav a[href="#chat"]'); await p.waitForTimeout(300); ck("chat kept",await p.locator(".msg").count()===4); await p.click("#newchat"); await p.click(".item"); await p.waitForFunction(()=>document.querySelectorAll(".msg").length==4); ck("history reopens",true);
+ // hostile answer
+ await p.route("**/api/chat",r=>r.request().method()=="POST"?r.fulfill({json:{chat:"x",answer:"<img src=x onerror=\"document.title='pwned'\"><script>document.title='pwned'</script>[a](javascript:alert(1)) **bold**"}}):r.continue()); await p.fill("#ask","x"); await p.press("#ask","Enter"); await p.waitForTimeout(700); ck("hostile answer is harmless",(await p.title())==="Matrix OS"&&await p.locator("#log img, #log script, #log a[href^=javascript]").count()===0&&await p.locator("#log strong").count()>0); await p.unroute("**/api/chat");
+ // stream cut: continue without loss
+ await p.click('nav a[href="#terminal"]'); await p.waitForTimeout(500); await p.keyboard.type("for i in 1 2 3; do echo tick$i; sleep 1; done\n"); await p.waitForTimeout(3600); ck("still live after tab changes",/tick3/.test(await scr()));
+ await p.keyboard.type("exit\n"); await p.waitForSelector("text=Back to servers"); ck("exit ends it",true); await p.click("text=Back to servers"); await p.click(".row button:has-text('Connect')"); await p.waitForSelector(".xterm"); ck("reconnect without choosing the key again",true);
+ await p.click("text=Sign out"); await p.waitForTimeout(500); ck("signed out clean",await p.locator(".xterm").count()===0);
+ const m=await b.newPage({...devices["iPhone 13"],colorScheme:"dark"}); await m.goto(U+"/#chat"); await m.fill("#token",O); await m.press("#token","Enter"); await m.waitForSelector(".item"); await m.click(".item"); await m.waitForSelector(".msg.ai"); await m.waitForTimeout(500); ck("phone fits",await m.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)); await m.screenshot({path:D+"m-chat.png"});
+ console.log("errors",errs.length?errs:"none","failures",bad); process.exit(bad?1:0)})().catch(e=>{console.log("CRASH",e.message.slice(0,500));process.exit(1)});

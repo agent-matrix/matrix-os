@@ -152,6 +152,12 @@ class KnowledgeTest(unittest.TestCase):
             self.assertEqual(self.call("/api/knowledge", actor)[0], code)
             self.assertEqual(self.call("/api/knowledge/sources", actor, {"kind": "github", "value": "a/b"})[0], code)
 
+    def test_everyone_signed_in_can_search(self):
+        self.add()
+        body = {"question": "pip"}
+        self.assertEqual(len(self.call("/api/knowledge/search", "claude-code", body)[1]["results"]), 1)
+        self.assertEqual(self.call("/api/knowledge/search", None, body)[0], 401)
+
     def test_sources_are_checked(self):
         check = brain_knowledge.check_source
         self.assertEqual(check("github", "https://github.com/acme/docs.git"), "acme/docs")
