@@ -37,6 +37,8 @@ SERVICES = (
      SITE + "/?q=watsonx&type=mcp_server", "search"),
     ("matrix-ai", "Matrix AI", "Chat and planning service", "https://ruslanmv-matrix-ai.hf.space/healthz",
      SPACES + "/matrix-ai", "health"),
+    ("ollabridge", "OllaBridge", "Gateway to the AI models", "https://api.ollabridge.com/health",
+     "https://ollabridge.com", "health"),
     ("matrixlab", "MatrixLab", "Sandboxes for testing servers", "https://ruslanmv-matrixlab.hf.space/",
      SPACES + "/matrixlab", "page"),
 )
@@ -88,7 +90,7 @@ def judge(kind, status, body, ms):
             return "down", "Unreadable answer"
         if kind == "search" and not (isinstance(data, dict) and data.get("items")):
             return "down", "Search found nothing"
-        if kind == "health" and not (isinstance(data, dict) and data.get("status") == "ok"
+        if kind == "health" and not (isinstance(data, dict) and (data.get("status") == "ok" or data.get("ok") is True)
                                      and data.get("db", "ok") == "ok"):
             return "down", "Reports a problem"
     if ms > SLOW_MS:

@@ -146,6 +146,7 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
       <a href="#chat"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H10l-5 4v-4H4z"/></svg>Chat</a>
       <a href="#terminal" id="nav-terminal"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 10l3 2-3 2M12 15h4"/></svg>Terminal</a>
       <a href="#knowledge" id="nav-knowledge"><svg viewBox="0 0 24 24"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11"/></svg>Knowledge</a>
+      <a href="#connectors" id="nav-connectors"><svg viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/></svg>Connectors</a>
       <a href="#activity"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>AI activity</a>
       <a href="#access"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.500 8-8 9-4.500-1-8-4-8-9V6z"/></svg>Access</a>
     </nav>
@@ -259,15 +260,39 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
   }
 
   // views
-  var VIEWS = {overview: "Overview", systems: "Systems", tasks: "Tasks", chat: "Chat", terminal: "Terminal", knowledge: "Knowledge", activity: "AI activity", access: "Access"};
-  var SUBS = {systems: "Every part of Matrix, checked live.", tasks: "Work for the engineers, checked by someone else.", terminal: "Work on your servers over SSH.", knowledge: "The documents the chat can look things up in.", activity: "What Matrix AI did in the last 24 hours.", access: "Who you are and what this dashboard can do."};
+  var VIEWS = {overview: "Overview", systems: "Systems", tasks: "Tasks", chat: "Chat", terminal: "Terminal", knowledge: "Knowledge", connectors: "Connectors", activity: "AI activity", access: "Access"};
+  var SUBS = {systems: "Every part of Matrix, checked live.", tasks: "Work for the engineers, checked by someone else.", terminal: "Work on your servers over SSH.", knowledge: "The documents the chat can look things up in.", connectors: "What answers the chat, and which assistants can work with Matrix OS.", activity: "What Matrix AI did in the last 24 hours.", access: "Who you are and what this dashboard can do."};
   function wait(key){ return el("p.empty", null, fail[key] || "Loading…"); }
   function items(key){ return data[key] && !fail[key] ? data[key].items : null; }
   function serviceRow(s){ return el("div.row", null, el("div", null, el("b", null, s.name), el("small", null, s.about)), el("div.num", null, s.ms == null ? "" : dur(s.ms)), tag(s.state === "unknown" ? ["", s.detail] : STATE[s.state] || STATE.unknown)); }
+  // Facts and safe first checks for each system: they work even when no assistant answers.
+  var HELP = {
+    website: ["The website is hosted on Vercel and reads the Hub API.", []],
+    hub: ["The Hub API runs in the Docker container matrix-hub on my Ubuntu server. Its PostgreSQL database is hosted by Aiven.", ["docker ps -a --filter name=matrix-hub", "docker logs --tail 60 matrix-hub", "df -h / && free -m"]],
+    search: ["Search is part of the Hub API (Docker container matrix-hub on my Ubuntu server) and uses the PostgreSQL database at Aiven. A query is stopped after 3 seconds.", ["docker logs --tail 60 matrix-hub", "docker stats --no-stream"]],
+    "matrix-ai": ["Matrix AI is a Hugging Face Space. It uses Groq, Gemini and the Hugging Face router.", []],
+    ollabridge: ["OllaBridge is the gateway to the AI models and runs as a Hugging Face Space.", []],
+    matrixlab: ["MatrixLab is a Hugging Face Space.", []],
+    deploy: ["This GitHub workflow in matrix-hub puts a new version on my server. If it fails, the old version should keep running.", ["docker ps -a --filter name=matrix-hub"]],
+    registry: ["This weekly GitHub workflow in the catalog repository opens a pull request with new entries.", []],
+    ibm: ["This GitHub workflow in the catalog repository updates the IBM entries.", []],
+    "import": ["This GitHub workflow in matrixhub-db copies the catalog into the PostgreSQL database at Aiven. A full disk or a dropped connection can stop it.", []]
+  };
+  function helpWith(x, when){
+    var h = HELP[x.id] || ["", []];
+    return el("button", {type: "button", on: function(){
+      draft = "Help me recover from a problem.\n\nSystem: " + x.name + "\nStatus: " + x.detail + (when ? " (" + ago(when) + ")" : "") + (x.ms ? ", answered in " + dur(x.ms) : "") + "\nFacts: " + h[0] +
+        "\nOther systems with problems: " + (problems().filter(function(p){ return p[1] !== x.name; }).map(function(p){ return p[1]; }).join(", ") || "none") +
+        (h[1].length ? "\nSafe first checks, which only read:\n" + h[1].map(function(c){ return "- " + c; }).join("\n") : "") +
+        "\n\nTell me the likely causes, what to check first, and how to recover step by step.";
+      if (chatBox.firstChild && !asking) openChat(""); location.hash = "chat";
+    }}, "Get help");
+  }
+  function both(a, b){ return el("div.tools", null, a, b); }
   function problems(){
     var out = [];
-    (items("services") || []).forEach(function(s){ if (s.state === "down" || s.state === "slow") out.push([s.state === "down" ? "bad" : "warn", s.name, s.detail, link(s.url, "Open", ".btn")]); });
-    (items("workflows") || []).forEach(function(w){ if (w.state === "down") out.push(["bad", w.name, w.detail + " " + ago(w.at), link(w.run_url || w.url, "See why", ".btn")]); });
+    (items("services") || []).forEach(function(s){ if (s.state === "down" || s.state === "slow") out.push([s.state === "down" ? "bad" : "warn", s.name, s.detail, both(helpWith(s), link(s.url, "Open", ".btn"))]); });
+    (items("workflows") || []).forEach(function(w){ if (w.state === "down") out.push(["bad", w.name, w.detail + " " + ago(w.at), both(helpWith(w, w.at), link(w.run_url || w.url, "See why", ".btn"))]); });
     openTasks().forEach(function(t){ var i = taskInfo(t.status); if (i[0] === "bad") out.push(["bad", t.goal, "Task: " + i[1].toLowerCase(), el("button", {type: "button", on: function(){ pick(t.id); location.hash = "tasks"; }}, "Open")]); });
     return out;
   }
@@ -519,6 +544,33 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
     });
   }
 
+  // connectors
+  var connBox = el("div.stack");
+  function connectors(box){
+    box.appendChild(connBox); if (!connBox.firstChild) connBox.appendChild(el("p.empty", null, "Checking…"));
+    if (me.role !== "operator") { connBox.textContent = ""; connBox.appendChild(el("div.panel", null, el("p.empty", null, "Only the operator can manage connectors."))); return; }
+    api("/api/connectors").then(drawConn, function(e){ if (!e.stale) { connBox.textContent = ""; connBox.appendChild(el("div.panel", null, el("p.empty", null, e.message))); } });
+  }
+  function steps(){ var o = el("ol", {style: "padding-left:20px;list-style:decimal;display:grid;gap:10px;margin-top:12px"}); Array.prototype.forEach.call(arguments, function(x){ var li = el("li"); (x.pop ? x : [x]).forEach(function(y){ li.appendChild(y.nodeType ? y : document.createTextNode(y)); }); o.appendChild(li); }); return o; }
+  function copyBox(text){
+    var c = el("button", {type: "button", on: function(){ navigator.clipboard.writeText(text).then(function(){ c.textContent = "Copied"; setTimeout(function(){ c.textContent = "Copy"; }, 1500); }, function(){ c.textContent = "Select and copy"; }); }}, "Copy");
+    return el("div.code", null, el("pre", null, el("code", null, text)), el("div.tools", null, c));
+  }
+  function drawConn(d){
+    connBox.textContent = ""; var o = d.ollabridge, a = panel("Answers the chat"), b = panel("Assistants that can work with Matrix OS"), c = panel("Memory and monitoring");
+    var row = function(name, about, t, more){ return el("div.row", {style: "grid-template-columns:minmax(0,1fr) auto"}, el("div", null, el("b", null, name), el("small", null, about)), tag(t), more ? el("details", {style: "grid-column:1/-1;min-width:0"}, el("summary", null, more[0]), more[1]) : null); };
+    a.body.appendChild(row("OllaBridge", o.configured ? "First choice, model “" + o.model + "”. " + o.detail + "." : "One gateway in front of all your AI models.", o.configured ? [o.ok ? "ok" : "bad", o.ok ? "Connected" : "Problem"] : ["", "Not connected"],
+      ["How to connect", steps("In the OllaBridge admin, create a key used only by Matrix OS.", "In this Space's Settings on Hugging Face, open Variables and secrets.", "Add it as a secret, not a variable, with the name OLLABRIDGE_API_KEY. The Space restarts and keeps it.", "Optional: the variable OLLABRIDGE_MODEL chooses another model or alias.")]));
+    a.body.appendChild(row("Matrix AI", o.configured ? "Backup: it answers when OllaBridge can't." : "Answers every message for now.", ["ok", "Ready"]));
+    var hf = d.private_space ? ' --header "Authorization: Bearer YOUR_HUGGING_FACE_TOKEN"' : "";
+    b.body.appendChild(row("Claude Code", "Reads status, tasks and knowledge, and reports finished work.", ["ok", "Available"], ["How to connect", el("div", null, el("p", {style: "margin-top:10px"}, "Inside the matrix-os repository it is already set up. For any other folder, run this once with your own values:"),
+      copyBox("claude mcp add --transport http matrix-os " + d.address + hf + ' --header "X-Matrix-Token: THE_CLAUDE_CODE_TOKEN"'), el("p.help", null, "Use the claude-code token, never the operator's. A Hugging Face read token is enough."))]));
+    b.body.appendChild(row("Claude on the web or desktop", "The same tools inside your Claude chats.", ["", "Not tested yet"], ["How to connect", steps("In Claude's settings, open Connectors and add a custom connector.", ["Use this address:", copyBox(d.address)], "Choose API key, sent as “Authorization: Bearer”, and give your Hugging Face read token.", "Choose “Add extra header”, with the name X-Matrix-Token and the claude-code token.")]));
+    b.body.appendChild(row("ChatGPT", "Can't connect directly yet.", ["", "Not available"], ["Why, and what to do", el("div", null, el("p", {style: "margin-top:10px"}, "ChatGPT accepts only public addresses with an OAuth sign-in or none at all, on its Business, Enterprise and Edu plans. This dashboard is private, and it should stay private."), el("p", {style: "margin-top:8px"}, "Until then, ChatGPT can report its checks on the shared GitHub issue. A separate public sign-in service would be needed to connect it here."))]));
+    Object.keys(d.stores).forEach(function(k){ c.body.appendChild(row(k, {Turso: "Keeps tasks, chats and saved servers after a restart.", Qdrant: "Searches your documents.", Langfuse: "Records how the AI performs, never the text."}[k], d.stores[k] ? ["ok", "Set up"] : ["bad", "Not set up"])); });
+    connBox.appendChild(a); connBox.appendChild(b); connBox.appendChild(c); connBox.appendChild(el("p.help", null, "Assistants use the same roles as people. None of them can deploy, open a server or approve their own work."));
+  }
+
   // chat
   var chatBox = el("div.chat"), chats = null, chatId = "", draft = "", chatSeq = 0, asking = false;
   function chat(box){
@@ -528,7 +580,7 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
   function buildChat(){
     var past = el("section.panel.past", null, el("header", null, el("h2", null, "History"), el("button", {type: "button", id: "newchat", style: "min-height:36px", on: function(){ openChat(""); }}, "New chat")), el("div", {id: "past"}));
     var ask = el("textarea", {id: "ask", maxlength: 3000, rows: 1, "aria-label": "Message", placeholder: "Ask about your servers, MatrixHub or anything else"});
-    var f = el("form", {id: "askform"}, el("div.send", null, ask, el("button.primary", {type: "submit", id: "send"}, "Send")), el("label.tools", {id: "useknow", hidden: !me.knowledge, style: "font-weight:500;cursor:pointer"}, el("input", {type: "checkbox", id: "know", style: "width:18px;height:18px;min-height:0"}), "Look it up in my knowledge"), el("p.help", {style: "margin:0"}, "Answered by Matrix AI. It can be wrong and cannot see or run anything on your servers. Don't paste passwords or keys."));
+    var f = el("form", {id: "askform"}, el("div.send", null, ask, el("button.primary", {type: "submit", id: "send"}, "Send")), el("label.tools", {id: "useknow", hidden: !me.knowledge, style: "font-weight:500;cursor:pointer"}, el("input", {type: "checkbox", id: "know", style: "width:18px;height:18px;min-height:0"}), "Look it up in my knowledge"), el("p.help", {style: "margin:0"}, "The assistant can be wrong and cannot see or run anything on your servers. Don't paste passwords or keys."));
     chatBox.appendChild(past); chatBox.appendChild(el("section.panel.talk", null, el("div.log", {id: "log", "aria-live": "polite"}), f));
     ask.addEventListener("input", grow);
     ask.addEventListener("keydown", function(e){ if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); f.requestSubmit(); } });
@@ -572,7 +624,7 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
     if (!chatId) $("log").textContent = "";
     var asked; say("user", text).then(function(m){ asked = m; }); var wait_ = el("p.help", null, "Thinking…"); $("log").appendChild(wait_); a.value = ""; grow(); $("log").scrollTop = $("log").scrollHeight;
     var over = function(){ asking = false; $("send").disabled = false; wait_.remove(); };
-    api("/api/chat", {chat: chatId, message: text, knowledge: $("know").checked}).then(function(d){ over(); chatId = d.chat; loadChats(); return say("assistant", d.answer); },
+    api("/api/chat", {chat: chatId, message: text, knowledge: $("know").checked}).then(function(d){ over(); chatId = d.chat; loadChats(); return say("assistant", d.answer).then(function(m){ m.appendChild(el("p.help", {style: "margin-top:10px"}, "Answered by " + d.by + ".")); $("log").scrollTop = $("log").scrollHeight; }); },
       function(e){ asking = false; if (e.stale) return; over(); if (asked) asked.remove(); if (!a.value) { a.value = text; grow(); } $("log").appendChild(el("p.error", {role: "alert"}, e.message + " Your message is still in the box.")); });
   }
 
@@ -585,12 +637,12 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
     badge("n-tasks", openTasks().filter(function(t){ return taskInfo(t.status)[0] === "bad"; }).length);
     $("title").textContent = VIEWS[view]; $("sub").textContent = SUBS[view] || ""; $("sub").hidden = !SUBS[view];
     $("new").hidden = me.role !== "operator" || (view !== "tasks" && view !== "overview");
-    $("refresh").hidden = view === "chat" || view === "terminal" || view === "knowledge" || view === "access";
+    $("refresh").hidden = view === "chat" || view === "terminal" || view === "knowledge" || view === "connectors" || view === "access";
     if (typing && view === "tasks") return;   // a refresh must not take the form away
-    var box = $("view"), live = {chat: chatBox, terminal: termBox, knowledge: knowBox}[view];
+    var box = $("view"), live = {chat: chatBox, terminal: termBox, knowledge: knowBox, connectors: connBox}[view];
     if (live && live.parentNode === box) return;   // never take away a running terminal or a message being written
     box.textContent = "";
-    ({overview: overview, systems: systems, tasks: tasks, activity: activity, access: access, chat: chat, terminal: terminal, knowledge: knowledge})[view](box);
+    ({overview: overview, systems: systems, tasks: tasks, activity: activity, access: access, chat: chat, terminal: terminal, knowledge: knowledge, connectors: connectors})[view](box);
   }
   function route(){ var h = location.hash.slice(1); view = VIEWS[h] ? h : location.pathname === "/monitor" ? "activity" : "overview"; if (me) { form = null; draw(); if (view !== "chat" && view !== "terminal") $("title").focus({preventScroll: true});   // those two focus their own input
       scrollTo(0, 0); } }
@@ -599,7 +651,7 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
   function signOut(text){
     stopTerminal();   // while the token can still close it
     token = ""; gen++; if (ctl) ctl.abort(); ctl = new AbortController(); clearInterval(timer);
-    keys = {}; servers = null; clearTimeout(knowTimer); know = null; termBox.textContent = chatBox.textContent = knowBox.textContent = ""; chatId = ""; chats = null; ["srv", "conn"].forEach(function(d){ if ($(d).open) $(d).close(); }); $("signin").reset(); $("addserver").reset();
+    keys = {}; servers = null; clearTimeout(knowTimer); know = null; termBox.textContent = chatBox.textContent = knowBox.textContent = connBox.textContent = ""; chatId = ""; chats = null; ["srv", "conn"].forEach(function(d){ if ($(d).open) $(d).close(); }); $("signin").reset(); $("addserver").reset();
     me = null; data = {}; fail = {}; busy = {}; picked = detail = form = null; if ($("dlg").open) $("dlg").close();
     $("create").reset(); $("view").textContent = detailBox.textContent = ""; $("app").hidden = true; $("gate").hidden = false; $("msg").textContent = text || "";
   }
@@ -609,7 +661,7 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
     token = t; $("msg").textContent = "";
     api("/api/session").then(function(s){
       me = s; $("me").textContent = s.name; $("role").textContent = s.role.charAt(0).toUpperCase() + s.role.slice(1);
-      $("nav-terminal").hidden = !s.terminal; $("nav-knowledge").hidden = s.role !== "operator"; $("sport").defaultValue = s.ssh_port || 22; $("porthelp").hidden = !s.ssh_port || s.ssh_port === 22; $("gate").hidden = true; $("app").hidden = false; route(); refresh();
+      $("nav-terminal").hidden = !s.terminal; $("nav-connectors").hidden = $("nav-knowledge").hidden = s.role !== "operator"; $("sport").defaultValue = s.ssh_port || 22; $("porthelp").hidden = !s.ssh_port || s.ssh_port === 22; $("gate").hidden = true; $("app").hidden = false; route(); refresh();
       timer = setInterval(function(){ if (!document.hidden) refresh(); }, 60000);
     }).catch(function(e){ if (!e.stale) $("msg").textContent = e.message; });
   });

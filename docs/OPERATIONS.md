@@ -9,7 +9,7 @@ Full details are in the [Space guide](hf-brain-space.md).
 | Dashboard | A private Hugging Face Docker Space |
 | Tasks, chats, saved servers, list of sources | A Turso database |
 | Passages for the knowledge search | A Qdrant cluster |
-| Chat answers | The Matrix AI Space |
+| Chat answers | OllaBridge when its key is set, otherwise the Matrix AI Space |
 | AI activity figures | Langfuse |
 
 ## Settings of the Space
@@ -22,6 +22,7 @@ Set these under Settings → Variables and secrets. The Space restarts after eac
 | `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` (secrets) | Keeping data when the Space restarts |
 | `QDRANT_URL` (variable), `QDRANT_API_KEY` (secret) | Knowledge |
 | `LANGFUSE_BASE_URL` (variable), `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` (secrets) | AI activity |
+| `OLLABRIDGE_API_KEY` (secret) | Chat through OllaBridge. Optional variables: `OLLABRIDGE_MODEL` (default `free-best`), `OLLABRIDGE_URL` |
 
 To sign in, use the `operator` token from `MATRIX_BRAIN_IDENTITIES`.
 
@@ -117,6 +118,24 @@ Open this repository in Claude Code and approve the `matrix-os` server once. It 
 For the tools with a login, set these before starting Claude Code: `MATRIX_OS_TOKEN` (the `claude-code` token from `MATRIX_BRAIN_IDENTITIES`, not the operator's) and `HF_TOKEN` (a Hugging Face read token). `MATRIX_OS_URL` is only needed for another address. In a Claude Code cloud environment, save them as network secrets for the Space's host instead: `X-Matrix-Token` for the first and `Authorization: Bearer` for the second.
 
 The connector cannot merge, deploy, open a server or approve anything.
+
+## Connectors
+
+The Connectors page shows what answers the chat and how to connect assistants.
+
+- **Models:** OllaBridge answers first and Matrix AI is the backup. The chat says who answered. Give Matrix OS its own OllaBridge key, so that it can be revoked alone.
+- **Assistants:** the Space offers its tools at `/mcp` (Model Context Protocol over HTTP), with the same tokens and roles as people. A private Space also needs a Hugging Face read token as `Authorization: Bearer`; the Matrix OS token goes in `X-Matrix-Token`.
+- **ChatGPT** accepts only public addresses with OAuth or no sign-in, so it cannot connect to a private Space.
+
+## In an incident
+
+1. Open Overview. "Needs attention" lists what fails.
+2. Press **Get help** next to the problem. The chat gets the status, the known facts and safe first checks, and you decide whether to send it.
+3. Run checks in Terminal, select the output and press **Ask the chat**. Nothing runs by itself: "Put in terminal" only types a command, and you press Enter.
+4. Before a command that changes something, make sure you know how to undo it.
+5. Afterwards, create a task for the lasting fix, so that the cause and the check are recorded.
+
+If the chat does not answer either, the first checks for the Hub are `docker ps -a --filter name=matrix-hub`, `docker logs --tail 60 matrix-hub`, `df -h /` and `free -m`. If the dashboard itself is down, use your own SSH program and open Claude Code in this repository: `systems_status` works without the dashboard.
 
 ## When something fails
 

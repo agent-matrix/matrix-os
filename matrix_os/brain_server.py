@@ -428,10 +428,7 @@ class Workspace:
         message, chat_id = text(body["message"], brain_chat.MAX_MESSAGE).strip(), body["chat"]
         history = self.messages(owner, label(chat_id)) if chat_id else []
         hits = self.knowledge.search(message) if use_knowledge else []
-        found = brain_chat.excerpts(hits, min(2400, brain_chat.MAX_QUESTION - len(message) - 300))
-        answer = brain_chat.ask(brain_chat.with_history(history, message, found))
-        if found:
-            answer += brain_chat.credits(hits)
+        answer, by = brain_chat.reply(history, message, hits)
         with self.connection() as db:
             if chat_id:
                 self._owned(db, owner, chat_id)
@@ -442,7 +439,7 @@ class Workspace:
             for role, content in (("user", message), ("assistant", answer)):
                 db.execute("INSERT INTO chat_messages(chat_id,role,content) VALUES(?,?,?)", (chat_id, role, content))
             db.execute("UPDATE chats SET updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?", (chat_id,))
-        return {"chat": chat_id, "answer": answer}
+        return {"chat": chat_id, "answer": answer, "by": by}
 
     def remove_chat(self, owner, chat_id):
         with self.connection() as db:
@@ -454,8 +451,9 @@ class Workspace:
 
 # This public static page contains no task body, agent identity, or service
 # secret; ledger data is fetched client-side with the operator's token.
-from . import brain_chat, brain_knowledge, brain_monitor, brain_systems, brain_terminal  # noqa: E402
+from . import brain_chat, brain_connectors, brain_knowledge, brain_monitor, brain_systems, brain_terminal  # noqa: E402
 from .brain_ui import INDEX  # noqa: E402
+from .mcp import error as mcp_error, respond as mcp_respond  # noqa: E402
 
 STATIC = Path(__file__).with_name("static")
 STATIC_FILES = {"xterm.js": "text/javascript", "addon-fit.js": "text/javascript", "xterm.css": "text/css",
@@ -645,6 +643,23 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
                 return self.reply(getattr(knowledge, parts[2])(label(parts[1])))
             raise Rejected(404, "not found")
 
+        def mcp(self, method):
+            """/mcp: AI assistants, with the same tokens and roles as people."""
+            if self.headers.get("Origin"):   # assistants call from a server or a program, never from a web page
+                raise Rejected(403, "browser requests are not accepted here")
+            actor = identities.authenticate(self.headers.get("Authorization"), self.headers.get("X-Matrix-Token"))
+            if method != "POST":
+                raise Rejected(405, "send messages with POST")
+            message = self.request_body()
+            answer = (mcp_error(None, -32600, "invalid request") if not isinstance(message, dict) else
+                      mcp_respond(message, brain_connectors.tools(actor, ledger, knowledge), brain_connectors.INSTRUCTIONS))
+            if answer is not None:
+                return self.reply(answer)
+            self.send_response(202)
+            self.send_header("Content-Length", "0")
+            self.send_header("Connection", "close")
+            self.end_headers()
+
         def handle_route(self, method):
             parsed = urlsplit(self.path)
             path = parsed.path
@@ -654,6 +669,8 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
                 return self.static(path[8:])
             if path.startswith("/api/terminal/"):
                 return self.terminal(method, path.split("/")[3:], parse_qs(parsed.query))
+            if path == "/mcp":
+                return self.mcp(method)
             if path == "/api/knowledge" or path.startswith("/api/knowledge/"):
                 return self.knowledge(method, path.split("/")[3:])
             if path == "/api/chat" or path.startswith("/api/chat/"):
@@ -673,6 +690,12 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
                     session["people"] = {r: sorted(n for n, (x, _d) in identities.entries.items() if x == r)
                                          for r in ("engineer", "verifier")}
                 return self.reply(session)
+            if method == "GET" and path == "/api/connectors":
+                _name, role = identities.authenticate(self.headers.get("Authorization"),
+                                                      self.headers.get("X-Matrix-Token"))
+                if role != "operator":
+                    raise Rejected(403, "connectors are restricted to operators")
+                return self.reply(brain_connectors.overview())
             if method == "GET" and path == "/api/monitor":
                 # Project-wide telemetry: operators only.
                 _name, role = identities.authenticate(self.headers.get("Authorization"),

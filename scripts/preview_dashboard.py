@@ -3,7 +3,7 @@
 
 Sign in with forty times the letter o (operator), e (engineer) or q (verifier).
 Nothing real is read or written, except that Systems shows live status and Chat
-asks the public Matrix AI (or MATRIX_AI_URL). SAMPLE_ACTIVITY=1 fills AI activity.
+asks the public Matrix AI (or MATRIX_AI_URL, or OllaBridge when its key is set). SAMPLE_ACTIVITY=1 fills AI activity.
 """
 import json
 import os

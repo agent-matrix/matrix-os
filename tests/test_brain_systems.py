@@ -20,6 +20,8 @@ class JudgeTest(unittest.TestCase):
             (("page", 429, b"", 100), "unknown"),
             (("page", 302, b"", 100), "down"),
             (("health", 200, ok, 100), "ok"),
+            (("health", 200, b'{"ok":true}', 100), "ok"),
+            (("health", 200, b'{"ok":false}', 100), "down"),
             (("health", 200, b'{"status":"ok","db":"down"}', 100), "down"),
             (("health", 200, b"<html>", 100), "down"),
             (("health", 200, b"[]", 100), "down"),
