@@ -17,7 +17,9 @@ COPY contracts/ contracts/
 COPY policies/ policies/
 COPY evals/ evals/
 COPY frontend/ frontend/
-RUN python -m pip install --no-cache-dir '.[terminal]'
+# Matrix Knowledge reads the sources of the knowledge engine
+RUN python -m pip install --no-cache-dir '.[terminal]' \
+    https://github.com/ruslanmv/matrix-knowledge/archive/cf9a7b1cd747ddb0f2946a431ef7c11e3ee91118.zip
 
 USER matrix
 EXPOSE 7860

@@ -133,7 +133,7 @@ def _from_ppk(text, passphrase):
         source.write_text(text)
         secret.write_text(passphrase)
         try:
-            done = subprocess.run(["puttygen", str(source), "-O", "private-openssh", "-o", str(out),
+            done = subprocess.run(["puttygen", str(source), "-O", "private-openssh-new", "-o", str(out),
                                    "--old-passphrase", str(secret),
                                    "--new-passphrase", os.devnull],   # else the copy stays encrypted
                                   stdin=subprocess.DEVNULL, capture_output=True, timeout=20)

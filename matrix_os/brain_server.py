@@ -137,6 +137,12 @@ SCHEMA = """
                     host TEXT NOT NULL, port INTEGER NOT NULL, username TEXT NOT NULL,
                     fingerprint TEXT NOT NULL, last_used_at TEXT
                 );
+                CREATE TABLE IF NOT EXISTS knowledge_sources (
+                    id TEXT PRIMARY KEY, kind TEXT NOT NULL, value TEXT NOT NULL,
+                    status TEXT NOT NULL, note TEXT NOT NULL DEFAULT '',
+                    documents INTEGER NOT NULL DEFAULT 0, passages INTEGER NOT NULL DEFAULT 0,
+                    synced_at TEXT
+                );
                 CREATE TABLE IF NOT EXISTS chats (
                     id TEXT PRIMARY KEY, owner TEXT NOT NULL, title TEXT NOT NULL,
                     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
@@ -357,8 +363,9 @@ def terminal_size(body):
 class Workspace:
     """Saved servers and chats in the ledger's database. Each person sees only their own."""
 
-    def __init__(self, ledger):
+    def __init__(self, ledger, knowledge):
         self.connection = ledger.connection
+        self.knowledge = knowledge
 
     def servers(self, owner):
         with self.connection() as db:
@@ -416,10 +423,15 @@ class Workspace:
     def send(self, owner, body):
         """Ask Matrix AI, then save question and answer together: a failed
         question leaves nothing behind and can simply be sent again."""
+        use_knowledge = body.pop("knowledge", False) is True
         fields(body, {"chat", "message"})
         message, chat_id = text(body["message"], brain_chat.MAX_MESSAGE).strip(), body["chat"]
         history = self.messages(owner, label(chat_id)) if chat_id else []
-        answer = brain_chat.ask(brain_chat.with_history(history, message))
+        hits = self.knowledge.search(message) if use_knowledge else []
+        found = brain_chat.excerpts(hits, min(2400, brain_chat.MAX_QUESTION - len(message) - 300))
+        answer = brain_chat.ask(brain_chat.with_history(history, message, found))
+        if found:
+            answer += brain_chat.credits(hits)
         with self.connection() as db:
             if chat_id:
                 self._owned(db, owner, chat_id)
@@ -442,7 +454,7 @@ class Workspace:
 
 # This public static page contains no task body, agent identity, or service
 # secret; ledger data is fetched client-side with the operator's token.
-from . import brain_chat, brain_monitor, brain_systems, brain_terminal  # noqa: E402
+from . import brain_chat, brain_knowledge, brain_monitor, brain_systems, brain_terminal  # noqa: E402
 from .brain_ui import INDEX  # noqa: E402
 
 STATIC = Path(__file__).with_name("static")
@@ -466,7 +478,8 @@ HTML_HEADERS = {
 
 
 def make_server(identities, ledger, host="127.0.0.1", port=7860):
-    workspace, terminals = Workspace(ledger), brain_terminal.Terminals()
+    knowledge, terminals = brain_knowledge.Engine(ledger), brain_terminal.Terminals()
+    workspace = Workspace(ledger, knowledge)
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, fmt, *args):
@@ -611,6 +624,27 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
                 return self.reply(workspace.remove_chat(name, label(parts[0])))
             raise Rejected(404, "not found")
 
+        def knowledge(self, method, parts):
+            """/api/knowledge/...: operators only."""
+            _name, role = identities.authenticate(self.headers.get("Authorization"),
+                                                  self.headers.get("X-Matrix-Token"))
+            if role != "operator":
+                raise Rejected(403, "the knowledge engine is restricted to operators")
+            if method == "GET" and not parts:
+                return self.reply(knowledge.overview())
+            if method != "POST":
+                raise Rejected(404, "not found")
+            body = self.request_body()
+            if parts == ["sources"]:
+                fields(body, {"kind", "value"})
+                return self.reply(knowledge.add(label(body["kind"]), text(body["value"], 500)))
+            if parts == ["search"]:
+                fields(body, {"question"})
+                return self.reply({"results": knowledge.search(text(body["question"], 1000))})
+            if len(parts) == 3 and parts[0] == "sources" and parts[2] in ("read", "remove"):
+                return self.reply(getattr(knowledge, parts[2])(label(parts[1])))
+            raise Rejected(404, "not found")
+
         def handle_route(self, method):
             parsed = urlsplit(self.path)
             path = parsed.path
@@ -620,6 +654,8 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
                 return self.static(path[8:])
             if path.startswith("/api/terminal/"):
                 return self.terminal(method, path.split("/")[3:], parse_qs(parsed.query))
+            if path == "/api/knowledge" or path.startswith("/api/knowledge/"):
+                return self.knowledge(method, path.split("/")[3:])
             if path == "/api/chat" or path.startswith("/api/chat/"):
                 return self.chat(method, path.split("/")[3:])
             if method == "GET" and path in ("/api/session", "/api/services", "/api/workflows"):
@@ -629,7 +665,7 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
                     return self.reply(brain_systems.services())
                 if path == "/api/workflows":
                     return self.reply(brain_systems.workflows())
-                session = {"name": name, "role": role,
+                session = {"name": name, "role": role, "knowledge": brain_knowledge.configured(),
                            "terminal": role == "operator" and brain_terminal.available()}
                 if session["terminal"]:
                     session["ssh_port"] = 8080 if os.getenv("SPACE_ID") else 22
@@ -672,7 +708,7 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
                 self.handle_route(method)
             except Rejected as exc:
                 self.reply({"error": str(exc)}, exc.status)
-            except brain_terminal.TerminalError as exc:
+            except (brain_terminal.TerminalError, brain_knowledge.KnowledgeError) as exc:
                 self.reply({"error": str(exc), "message": str(exc)}, exc.status)
             except brain_chat.ChatError as exc:
                 self.reply({"error": str(exc), "message": str(exc)}, 502)

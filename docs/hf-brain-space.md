@@ -56,10 +56,26 @@ The page at `/` is the admin dashboard. Sign in with a gateway token; it is kept
 | Tasks | The ledger and each task's history | Create or cancel (operator), record work (engineer), record a check (verifier) |
 | Chat | A conversation with Matrix AI, and your earlier chats | Ask, continue or delete a chat, put a one-line command into the open terminal |
 | Terminal | Your saved servers (operator only) | Work on a server over SSH |
+| Knowledge | Sources the chat can look things up in (operator only) | Add, read again or remove a repository, website or page; try a search |
 | AI activity | Langfuse figures for 24 hours (operator only) | Open a trace |
 | Access | Your role and the people with access | – |
 
 Deployments and imports are run on GitHub with the owner's login. The status checks (`matrix_os/brain_systems.py`) read a fixed list of public addresses, send no credential, follow no redirect, and are cached for one minute (ten for GitHub). New read-only routes: `/api/session`, `/api/services` and `/api/workflows`; all need a token.
+
+### The knowledge engine
+
+[Matrix Knowledge](https://github.com/ruslanmv/matrix-knowledge) reads public GitHub repositories, websites (through their `sitemap.xml`) and single pages. [Qdrant](https://qdrant.tech) stores the passages and searches them. In the Space's settings add:
+
+| Name | Kind | Value |
+| --- | --- | --- |
+| `QDRANT_URL` | variable | The cluster's endpoint |
+| `QDRANT_API_KEY` | secret | An API key of that cluster |
+| `QDRANT_COLLECTION` | variable, optional | Defaults to `matrix-knowledge`; it is created on first use |
+
+- Qdrant builds the search vectors itself, so no embedding service is needed. Search by words always works. Search by meaning is added when the cluster offers Qdrant's inference service with `all-minilm-l6-v2`; the page says which one is active. If that changes later, read the sources again.
+- Sources are read when you add them or press "Read again", one at a time. A source is limited to 20,000 passages.
+- The chat uses the knowledge only while "Look it up in my knowledge" is ticked, and links the documents it was given. Matrix AI receives those excerpts.
+- A free Qdrant cluster is [suspended after a week without use and deleted after four](https://qdrant.tech/documentation/cloud/create-cluster/). The list of sources is kept in the ledger, so they can be read again.
 
 ### The SSH terminal
 

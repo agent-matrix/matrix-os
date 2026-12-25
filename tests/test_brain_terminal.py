@@ -18,7 +18,7 @@ from urllib.request import Request, urlopen
 import paramiko
 
 from matrix_os import brain_chat, brain_terminal
-from tests.test_brain_server import TOKENS, BrainTest
+from tests import test_brain_server as gateway
 
 
 def pem(key, password=None):
@@ -94,10 +94,10 @@ class FakeSsh:
 
 
 class TerminalTest(unittest.TestCase):
-    call = BrainTest.call
+    call = gateway.BrainTest.call
 
     def setUp(self):
-        BrainTest.setUp(self)
+        gateway.BrainTest.setUp(self)
         self.key = paramiko.ECDSAKey.generate()
         self.ssh = FakeSsh(self.key)
         self.addCleanup(self.ssh.sock.close)
@@ -105,7 +105,7 @@ class TerminalTest(unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
 
-    tearDown = BrainTest.tearDown
+    tearDown = gateway.BrainTest.tearDown
 
     def add(self, **changes):
         code, found = self.call("/api/terminal/identify", "owner", {"host": "127.0.0.1", "port": self.ssh.port})
@@ -122,7 +122,7 @@ class TerminalTest(unittest.TestCase):
 
     def read(self, session, after=0, until=b">", token="owner"):
         req = Request(f"{self.url}/api/terminal/{session}/stream?after={after}",
-                      headers={"X-Matrix-Token": TOKENS[token]})
+                      headers={"X-Matrix-Token": gateway.TOKENS[token]})
         got = b""
         with urlopen(req, timeout=5) as resp:
             while until not in got:
@@ -203,7 +203,8 @@ class TerminalTest(unittest.TestCase):
             source, ppk, phrase = Path(d, "k"), Path(d, "k.ppk"), Path(d, "p")
             phrase.write_text("secret words")
             for version in ("2", "3"):
-                for kind in (paramiko.RSAKey.generate(2048), self.key):
+                # several ECDSA keys: an older export format broke about half of them
+                for kind in (paramiko.RSAKey.generate(2048), *(paramiko.ECDSAKey.generate() for _ in range(6))):
                     source.write_text(pem(kind))
                     make = ["puttygen", str(source), "-O", "private", "-o", str(ppk), "--ppk-param", "version=" + version]
                     subprocess.run([*make, "--new-passphrase", "/dev/null"], check=True)
@@ -254,10 +255,10 @@ class TerminalTest(unittest.TestCase):
 
 
 class ChatTest(unittest.TestCase):
-    call = BrainTest.call
+    call = gateway.BrainTest.call
 
     def setUp(self):
-        BrainTest.setUp(self)
+        gateway.BrainTest.setUp(self)
         self.asked, test = [], self
         self.status = 200
 
@@ -280,7 +281,7 @@ class ChatTest(unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
 
-    tearDown = BrainTest.tearDown
+    tearDown = gateway.BrainTest.tearDown
 
     def test_history_and_context(self):
         code, first = self.call("/api/chat", "owner", {"chat": "", "message": "My server is kiwi"})
@@ -317,8 +318,8 @@ class ChatTest(unittest.TestCase):
 
 
 class StaticTest(unittest.TestCase):
-    setUp = BrainTest.setUp
-    tearDown = BrainTest.tearDown
+    setUp = gateway.BrainTest.setUp
+    tearDown = gateway.BrainTest.tearDown
 
     def test_only_the_listed_files(self):
         with urlopen(self.url + "/static/xterm.js", timeout=3) as resp:
