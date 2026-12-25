@@ -1,3 +1,13 @@
+---
+title: Matrix OS Brain
+emoji: 🧠
+colorFrom: green
+colorTo: indigo
+sdk: docker
+app_port: 7860
+pinned: false
+---
+
 <p align="center">
   <img src="assets/logo.svg" alt="Matrix OS" width="440" />
 </p>
@@ -86,6 +96,10 @@ human approval gate by default.
 | **SBOM & provenance** | signed manifests and supply-chain attestation | 🟡 roadmap |
 
 ---
+
+## Private hosted collaboration gateway
+
+The [Hugging Face Brain Space guide](docs/hf-brain-space.md) describes the non-executing authenticated task ledger for external coding and independent QA agents. The root Dockerfile runs that gateway on port 7860, **not** the local console's execution endpoint. No live service wiring or deployment is assumed.
 
 ## Quickstart
 

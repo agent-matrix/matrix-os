@@ -22,7 +22,26 @@ dev = ["pytest>=7.0"]
 matrix-os = "matrix_os.cli:main"
 
 [tool.setuptools]
-packages = ["matrix_os", "matrix_os.adapters"]
+packages = [
+  "matrix_os", "matrix_os.adapters",
+  "matrix_os._data.contracts", "matrix_os._data.policies",
+  "matrix_os._data.evals", "matrix_os._data.frontend",
+]
+
+# The data directories stay at the repository root and are installed inside
+# the package, where util.repo_root() finds them without a checkout.
+[tool.setuptools.package-dir]
+"matrix_os" = "matrix_os"
+"matrix_os._data.contracts" = "contracts"
+"matrix_os._data.policies" = "policies"
+"matrix_os._data.evals" = "evals"
+"matrix_os._data.frontend" = "frontend"
+
+[tool.setuptools.package-data]
+"matrix_os._data.contracts" = ["*.json"]
+"matrix_os._data.policies" = ["*.yaml"]
+"matrix_os._data.evals" = ["*.yaml"]
+"matrix_os._data.frontend" = ["*.html", "*.jsx", "*.css", "*.svg", "*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

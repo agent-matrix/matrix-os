@@ -8,3 +8,12 @@ jobs:
       - uses: actions/setup-python@v5
         with: {python-version: "3.11"}
       - run: bash scripts/run-evals.sh
+  package:
+    # The installed package must work outside a checkout.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - run: bash scripts/check-package.sh
+      - run: for p in safe dev full; do docker compose -f "compose/docker-compose.$p.yml" config --quiet; done

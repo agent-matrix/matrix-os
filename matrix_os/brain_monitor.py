@@ -1,0 +1,213 @@
+"""Langfuse summary for the Brain's Monitor page. Standard library only.
+
+Reads the last 24 hours of observations from the Langfuse public API
+(GET /api/public/v2/observations) with LANGFUSE_PUBLIC_KEY / SECRET_KEY /
+BASE_URL and reduces them to what a developer wants at a glance: request
+and model-call counts, error rate, latency percentiles, tokens, cost, top
+models and the latest traces. Results are cached for 30 seconds.
+
+Only Langfuse's operational fields are read (names, types, levels, models,
+times, usage, cost); inputs, outputs and metadata are never requested.
+"""
+from __future__ import annotations
+
+import base64
+import json
+import os
+import threading
+import time
+from datetime import datetime, timedelta, timezone
+from http.client import HTTPException
+from urllib.error import HTTPError, URLError
+from urllib.parse import quote, urlencode, urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+CACHE_SECONDS = 30
+WINDOW_HOURS = 24
+FIELDS = "core,basic,usage,model"
+PAGE_SIZE = 500
+MAX_PAGES = 4          # at most 2,000 observations per refresh
+
+_cache: dict = {"at": 0.0, "data": None}
+_lock = threading.Lock()
+
+
+def configured() -> bool:
+    return bool(os.getenv("LANGFUSE_PUBLIC_KEY") and os.getenv("LANGFUSE_SECRET_KEY"))
+
+
+class _NoRedirect(HTTPRedirectHandler):
+    """Never follow redirects: a 30x must not carry the Basic credential elsewhere."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_opener = build_opener(_NoRedirect)
+
+
+def base_url() -> str:
+    """The configured Langfuse origin, or "" if it is not a plain https origin."""
+    raw = (os.getenv("LANGFUSE_BASE_URL") or os.getenv("LANGFUSE_HOST")
+           or "https://cloud.langfuse.com").rstrip("/")
+    try:
+        u = urlsplit(raw)
+    except ValueError:
+        return ""
+    loopback = u.hostname in ("127.0.0.1", "localhost")  # tests and local Langfuse only
+    if u.scheme != "https" and not (u.scheme == "http" and loopback):
+        return ""
+    if not u.hostname or u.username or u.password or u.query or u.fragment or u.path not in ("", "/"):
+        return ""
+    return f"{u.scheme}://{u.netloc}"
+
+
+def _parse_time(value):
+    if not value:
+        return None
+    try:
+        return datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def _percentile(values, q):
+    if not values:
+        return None
+    values = sorted(values)
+    k = max(0, min(len(values) - 1, int(round(q * (len(values) - 1)))))
+    return round(values[k])
+
+
+def fetch_observations(now=None):
+    """Observations of the last WINDOW_HOURS, following Langfuse's cursor.
+
+    Returns (rows, truncated): truncated is True when MAX_PAGES was reached
+    with more pages left.
+    """
+    base = base_url()
+    if not base:
+        raise ValueError("LANGFUSE_BASE_URL must be a plain https origin")
+    now = now or datetime.now(timezone.utc)
+    query = {
+        "fields": FIELDS,
+        "fromStartTime": (now - timedelta(hours=WINDOW_HOURS)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "toStartTime": (now + timedelta(minutes=1)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "limit": str(PAGE_SIZE),
+    }
+    auth = base64.b64encode(
+        f"{os.environ['LANGFUSE_PUBLIC_KEY']}:{os.environ['LANGFUSE_SECRET_KEY']}".encode()).decode()
+    rows, cursor = [], None
+    for _ in range(MAX_PAGES):
+        params = dict(query, **({"cursor": cursor} if cursor else {}))
+        req = Request(f"{base}/api/public/v2/observations?{urlencode(params)}",
+                      headers={"Authorization": "Basic " + auth, "Accept": "application/json"})
+        with _opener.open(req, timeout=10) as resp:
+            if resp.status != 200:          # a refused redirect surfaces here
+                raise HTTPError(req.full_url, resp.status, "unexpected status", resp.headers, None)
+            payload = json.loads(resp.read().decode())
+        page = payload.get("data") or []
+        if not isinstance(page, list):
+            raise ValueError("unexpected Langfuse response")
+        rows.extend(r for r in page if isinstance(r, dict))
+        cursor = (payload.get("meta") or {}).get("cursor")
+        if not cursor or not page:
+            return rows, False
+    return rows, True
+
+
+def summarize(rows, truncated=False):
+    traces = {}
+    gen_latency, all_latency = [], []
+    models: dict = {}
+    tokens = cost = 0.0
+    errors = generations = 0
+    project = None
+    for r in rows:
+        project = project or r.get("projectId")
+        start, end = _parse_time(r.get("startTime")), _parse_time(r.get("endTime"))
+        ms = (end - start).total_seconds() * 1000 if start and end else None
+        level = str(r.get("level") or "DEFAULT")
+        kind = str(r.get("type") or "SPAN")
+        if level == "ERROR":
+            errors += 1
+        if kind == "GENERATION":
+            generations += 1
+            if ms is not None:
+                gen_latency.append(ms)
+            model = r.get("model") or r.get("providedModelName")
+            if model:
+                models[model] = models.get(model, 0) + 1
+        if ms is not None:
+            all_latency.append(ms)
+        tokens += float(r.get("totalUsage") or 0)
+        cost += float(r.get("totalCost") or 0)
+        tid = r.get("traceId")
+        t = traces.setdefault(tid, {"trace_id": tid, "name": None, "start": None, "ms": None,
+                                    "observations": 0, "errors": 0, "models": set()})
+        t["observations"] += 1
+        t["errors"] += level == "ERROR"
+        if kind == "GENERATION" and (r.get("model") or r.get("providedModelName")):
+            t["models"].add(r.get("model") or r.get("providedModelName"))
+        if r.get("parentObservationId") in (None, "") or r.get("isRootObservation"):
+            t["name"], t["start"], t["ms"] = r.get("name"), r.get("startTime"), ms
+        elif t["start"] is None or (r.get("startTime") or "") < t["start"]:
+            t["start"] = t["start"] or r.get("startTime")
+            t["name"] = t["name"] or r.get("name")
+    base = base_url()
+    recent = sorted(traces.values(), key=lambda t: t["start"] or "", reverse=True)[:25]
+    for t in recent:
+        t["models"] = sorted(t["models"])
+        t["ms"] = round(t["ms"]) if t["ms"] is not None else None
+        t["url"] = (f"{base}/project/{quote(str(project), safe='')}/traces/{quote(str(t['trace_id']), safe='')}"
+                    if base and project and t["trace_id"] else None)
+    return {
+        "configured": True,
+        "window_hours": WINDOW_HOURS,
+        "traces": len(traces),
+        "observations": len(rows),
+        "generations": generations,
+        "errors": errors,
+        "error_rate": round(errors / len(rows), 4) if rows else 0.0,
+        "latency_ms": {"p50": _percentile(gen_latency or all_latency, 0.5),
+                       "p95": _percentile(gen_latency or all_latency, 0.95),
+                       "basis": "model calls" if gen_latency else "all observations"},
+        "tokens": int(tokens),
+        "cost_usd": round(cost, 6),
+        "models": sorted(({"model": m, "calls": n} for m, n in models.items()),
+                         key=lambda x: -x["calls"])[:8],
+        "recent": recent,
+        "langfuse_url": f"{base}/project/{quote(str(project), safe='')}" if project else base,
+        "truncated": bool(truncated),
+    }
+
+
+_fetch_lock = threading.Lock()   # one Langfuse fetch at a time; others reuse its result
+
+
+def snapshot():
+    """Cached summary, or a small status dict when unavailable."""
+    if not configured():
+        return {"configured": False}
+    with _lock:
+        if _cache["data"] is not None and time.time() - _cache["at"] < CACHE_SECONDS:
+            return _cache["data"]
+    with _fetch_lock:
+        with _lock:   # another request may have refreshed it while we waited
+            if _cache["data"] is not None and time.time() - _cache["at"] < CACHE_SECONDS:
+                return _cache["data"]
+        try:
+            data = summarize(*fetch_observations())
+        except HTTPError as exc:
+            return {"configured": True, "error": f"langfuse HTTP {exc.code}"}
+        except (URLError, HTTPException, TimeoutError, OSError, ValueError):
+            return {"configured": True, "error": "langfuse unreachable or misconfigured"}
+        data["generated_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        with _lock:
+            _cache.update(at=time.time(), data=data)
+        return data
+
+
+def reset_cache():
+    with _lock:
+        _cache.update(at=0.0, data=None)

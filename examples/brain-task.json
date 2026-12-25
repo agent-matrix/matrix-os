@@ -1,0 +1,8 @@
+{
+  "id": "demo-task-1",
+  "event_id": "demo-create-1",
+  "goal": "Implement a local fixture repair and report evidence",
+  "target": "example/project",
+  "engineer": "claude-code",
+  "verifier": "chatgpt"
+}
