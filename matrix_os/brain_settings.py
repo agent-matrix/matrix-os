@@ -61,7 +61,8 @@ def overview(database_works):
                  settings=("TURSO_DATABASE_URL", "TURSO_AUTH_TOKEN")),
             item("Qdrant", "Holds the documents that the chat searches.", "https://cloud.qdrant.io", q_detail, q_state,
                  settings=("QDRANT_URL", "QDRANT_API_KEY")),
-            item("Langfuse", "Records each AI answer: model, time and errors, never the text.", l_url, l_detail, l_state,
+            item("Langfuse", "Records each AI answer: model, time and errors, " + (
+                "with question and answer." if brain_monitor.stores_text() else "without its text."), l_url, l_detail, l_state,
                  settings=("LANGFUSE_BASE_URL", "LANGFUSE_PUBLIC_KEY", "LANGFUSE_SECRET_KEY")),
             item("Aiven", "Hosts the PostgreSQL database of the MatrixHub catalog.", "https://console.aiven.io", system="hub"),
         ]},

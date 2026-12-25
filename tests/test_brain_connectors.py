@@ -107,6 +107,18 @@ class ConnectorsTest(unittest.TestCase):
         self.assertNotIn("private question", json.dumps(span))
         self.assertNotIn("from the bridge", json.dumps(span))
 
+    def test_the_text_is_stored_only_when_asked_for(self):
+        self.assertFalse(self.call("/api/session", "owner")[1]["chats_recorded"])
+        with patch.dict(os.environ, {"LANGFUSE_STORE_TEXT": "true"}):
+            self.send("Where is kiwi? My password is hunter2, mail me@example.org")
+            self.assertTrue(self.call("/api/session", "owner")[1]["chats_recorded"])
+            self.assertIn("with question and answer", self.settings()[1]["Langfuse"]["about"])
+            span = json.dumps(self.seen("/api/public/otel/v1/traces")[0][2])
+        self.assertIn("Where is kiwi?", span)
+        self.assertIn("from the bridge", span)
+        self.assertNotIn("hunter2", span)
+        self.assertNotIn("me@example.org", span)
+
     def test_langfuse_problems_do_not_reach_the_chat(self):
         with patch.dict(os.environ, {"LANGFUSE_BASE_URL": "http://127.0.0.1:9"}):
             self.assertEqual(self.send()["answer"], "from the bridge")
