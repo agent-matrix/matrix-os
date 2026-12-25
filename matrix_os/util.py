@@ -32,14 +32,23 @@ def repo_root() -> Path:
     Order of precedence:
       1. ``MATRIX_OS_HOME`` environment variable.
       2. The repository checkout that contains this package.
+      3. The copies installed inside the package (``matrix_os/_data``).
     """
     env = os.environ.get("MATRIX_OS_HOME")
     if env:
         return Path(env).expanduser().resolve()
-    return Path(__file__).resolve().parents[1]
+    here = Path(__file__).resolve()
+    checkout = here.parents[1]
+    return checkout if (checkout / "contracts").is_dir() else here.parent / "_data"
+
+
+def work_dir() -> Path:
+    """Where ``.env`` and ``.matrix/`` live: the home or checkout, or the
+    current directory for an installed package (never site-packages)."""
+    root = repo_root()
+    return Path.cwd() if root.name == "_data" else root
 
 
 def state_dir() -> Path:
     """Local working directory for logs, evidence, and memory (``.matrix/``)."""
-    d = repo_root() / ".matrix"
-    return d
+    return work_dir() / ".matrix"

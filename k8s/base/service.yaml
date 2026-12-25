@@ -7,4 +7,4 @@ spec:
   selector: {app: matrix-os-orchestrator}
   ports:
     - port: 8080
-      targetPort: 8080
+      targetPort: 7860

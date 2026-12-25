@@ -2,13 +2,16 @@
 
 Used by the live service adapters. Kept dependency-free (``urllib``) so the
 kernel installs with nothing heavier than ``jsonschema`` + ``PyYAML``. Provides
-timeouts and bounded exponential-backoff retries, and normalises every transport
+timeouts and bounded exponential-backoff retries (of a POST only when it
+cannot have reached the service), and normalises every transport
 failure into :class:`ServiceError`.
 """
 
 from __future__ import annotations
 
+import http.client
 import json
+import socket
 import time
 import urllib.error
 import urllib.request
@@ -38,10 +41,17 @@ def _request(
     return json.loads(body) if body.strip() else {}
 
 
+def _never_sent(exc: Exception) -> bool:
+    """True when the service cannot have received the request, so that
+    repeating it cannot create the same run, workflow or grant twice."""
+    reason = getattr(exc, "reason", exc)
+    return isinstance(reason, (ConnectionRefusedError, socket.gaierror))
+
+
 def get_json(url: str, *, timeout: float = 10.0, headers: Optional[Dict] = None) -> Dict:
     try:
         return _request("GET", url, None, headers, timeout)
-    except (urllib.error.URLError, OSError, ValueError, TimeoutError) as exc:
+    except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError) as exc:
         raise ServiceError(f"GET {url} failed: {exc}") from exc
 
 
@@ -58,8 +68,9 @@ def post_json(
     for attempt in range(retries + 1):
         try:
             return _request("POST", url, payload, headers, timeout)
-        except (urllib.error.URLError, OSError, ValueError, TimeoutError) as exc:
+        except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError) as exc:
             last = exc
-            if attempt < retries:
-                time.sleep(backoff * (2 ** attempt))
-    raise ServiceError(f"POST {url} failed after {retries + 1} attempts: {last}")
+            if attempt == retries or not _never_sent(exc):
+                break
+            time.sleep(backoff * (2 ** attempt))
+    raise ServiceError(f"POST {url} failed after {attempt + 1} attempt(s): {last}")

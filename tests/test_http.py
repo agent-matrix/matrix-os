@@ -84,3 +84,33 @@ def test_unreachable_raises_service_error():
     with pytest.raises(ServiceError):
         get_json("http://127.0.0.1:1/health", timeout=1.0)
     assert GitPilotCoder(base_url="http://127.0.0.1:1").reachable() is False
+
+
+def test_post_is_not_repeated_once_it_may_have_been_received():
+    """A slow service gets one POST, not one per retry; a refused connection is retried."""
+    import time
+
+    from matrix_os import http_client
+
+    seen = []
+
+    class Slow(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            seen.append(self.path)
+            time.sleep(0.6)
+
+    server = HTTPServer(("127.0.0.1", 0), Slow)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = "http://127.0.0.1:%d/v2/runs" % server.server_address[1]
+    with pytest.raises(ServiceError, match="1 attempt"):
+        http_client.post_json(url, {}, timeout=0.2, backoff=0.01)
+    time.sleep(0.8)
+    server.shutdown()
+    server.server_close()
+    assert seen == ["/v2/runs"]
+    with pytest.raises(ServiceError, match="3 attempt"):
+        http_client.post_json(url, {}, timeout=0.2, backoff=0.01)

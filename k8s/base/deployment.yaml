@@ -1,3 +1,8 @@
+# The Matrix OS Brain gateway (the image built from the repository's Dockerfile).
+# Build and push it to your registry, then set the name with
+#   kustomize edit set image matrix-os-brain=<registry>/matrix-os-brain:<tag>
+# Secret "matrix-os-brain": MATRIX_BRAIN_IDENTITIES, TURSO_DATABASE_URL and
+# TURSO_AUTH_TOKEN (without Turso the ledger is lost with the pod).
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -5,15 +10,28 @@ metadata:
   namespace: matrix-os
 spec:
   replicas: 1
+  strategy: {type: Recreate}
   selector:
     matchLabels: {app: matrix-os-orchestrator}
   template:
     metadata:
       labels: {app: matrix-os-orchestrator}
     spec:
+      automountServiceAccountToken: false
       containers:
         - name: orchestrator
-          image: python:3.11-slim
-          command: ["python", "-m", "http.server", "8080"]
+          image: matrix-os-brain
+          envFrom:
+            - configMapRef: {name: matrix-os-config}
+            - secretRef: {name: matrix-os-brain}
           ports:
-            - containerPort: 8080
+            - containerPort: 7860
+          readinessProbe:
+            httpGet: {path: /api/health, port: 7860}
+          livenessProbe:
+            httpGet: {path: /api/health, port: 7860}
+            periodSeconds: 30
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            allowPrivilegeEscalation: false

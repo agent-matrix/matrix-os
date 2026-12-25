@@ -2,13 +2,18 @@ name: release
 on:
   push:
     tags: ["v*.*.*"]
+permissions:
+  contents: read
 jobs:
   archive:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: tar -czf matrix-os-${GITHUB_REF_NAME}.tar.gz .
+        with: {persist-credentials: false}
+      # Tracked files only: never .git, never the archive itself.
+      - run: git archive --format=tar.gz -o "$RUNNER_TEMP/matrix-os-$GITHUB_REF_NAME.tar.gz" HEAD
       - uses: actions/upload-artifact@v4
         with:
           name: matrix-os-${{ github.ref_name }}
-          path: matrix-os-${{ github.ref_name }}.tar.gz
+          path: ${{ runner.temp }}/matrix-os-${{ github.ref_name }}.tar.gz
+          if-no-files-found: error

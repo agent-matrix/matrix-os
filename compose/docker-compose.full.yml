@@ -19,5 +19,8 @@ services:
       REQUIRE_GUARDIAN: "true"
   matrix-hub-admin:
     image: node:20-slim
-    command: ["bash", "-lc", "node -e 'require("http").createServer((req,res)=>res.end("Matrix Hub Admin placeholder")).listen(3000)'"]
+    command:
+      - node
+      - -e
+      - 'require("http").createServer((req,res)=>res.end("Matrix Hub Admin placeholder")).listen(3000)'
     ports: ["3000:3000"]

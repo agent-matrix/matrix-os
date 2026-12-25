@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict
 
-from .util import repo_root
+from .util import work_dir
 
 
 def _load_dotenv(path: Path) -> Dict[str, str]:
@@ -73,7 +73,7 @@ class Config:
     def load(cls, env: Dict[str, str] | None = None) -> "Config":
         """Build a Config from a ``.env`` file overlaid with the live environment."""
         merged: Dict[str, str] = {}
-        merged.update(_load_dotenv(repo_root() / ".env"))
+        merged.update(_load_dotenv(work_dir() / ".env"))
         merged.update(os.environ)
         if env:
             merged.update(env)
