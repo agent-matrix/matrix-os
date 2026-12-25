@@ -29,6 +29,8 @@ class Peer(BaseHTTPRequestHandler):
             status, out = self.server.models, {"data": [1, 2, 3]}
         elif self.path == "/v1/chat/completions":
             status, out = self.server.chat, {"model": "sample-1", "choices": [{"message": {"content": "from the bridge"}}]}
+        elif self.path == "/api/public/projects":
+            status, out = self.server.projects, {"data": [{"id": "p/1", "name": "Mine"}]}
         elif self.path == "/v1/chat":
             out = {"answer": "from the backup"}
         data = json.dumps(out).encode()
@@ -48,7 +50,7 @@ class ConnectorsTest(unittest.TestCase):
     def setUp(self):
         gateway.BrainTest.setUp(self)
         self.peer = ThreadingHTTPServer(("127.0.0.1", 0), Peer)
-        self.peer.seen, self.peer.chat, self.peer.models = [], 200, 200
+        self.peer.seen, self.peer.chat, self.peer.models, self.peer.projects = [], 200, 200, 200
         threading.Thread(target=self.peer.serve_forever, daemon=True).start()
         self.addCleanup(self.peer.server_close)
         self.addCleanup(self.peer.shutdown)
@@ -97,10 +99,11 @@ class ConnectorsTest(unittest.TestCase):
         self.assertFalse([s for s in self.peer.seen if s[0].startswith("/v1/chat/c")])
 
     def test_each_answer_is_traced_without_its_text(self):
-        self.send("a private question")
+        chat = self.send("a private question")["chat"]
         span = self.seen("/api/public/otel/v1/traces")[0][2]["resourceSpans"][0]["scopeSpans"][0]["spans"][0]
         values = {a["key"]: a["value"]["stringValue"] for a in span["attributes"]}
-        self.assertEqual((span["name"], values["langfuse.observation.model.name"]), ("ollabridge", "sample-1"))
+        self.assertEqual((span["name"], values["langfuse.observation.model.name"]), ("Matrix OS chat, OllaBridge", "sample-1"))
+        self.assertEqual(values["langfuse.session.id"], chat)
         self.assertNotIn("private question", json.dumps(span))
         self.assertNotIn("from the bridge", json.dumps(span))
 
@@ -109,6 +112,39 @@ class ConnectorsTest(unittest.TestCase):
             self.assertEqual(self.send()["answer"], "from the bridge")
         with patch.dict(os.environ, {"LANGFUSE_SECRET_KEY": ""}):
             brain_monitor.record("x", 1)
+
+    def settings(self):
+        code, out = self.call("/api/settings", "owner")
+        self.assertEqual(code, 200, out)
+        return out, {x["name"]: x for g in out["groups"] for x in g["items"]}
+
+    def test_settings_link_every_service_and_show_no_value(self):
+        env = {"TURSO_DATABASE_URL": "libsql://brain-acme.example.turso.io", "TURSO_AUTH_TOKEN": "turso-secret",
+               "SPACE_ID": "acme/os", "QDRANT_URL": "http://127.0.0.1:9", "QDRANT_API_KEY": "qdrant-secret"}
+        with patch.dict(os.environ, env):
+            out, items = self.settings()
+        self.assertEqual((items["Turso"]["url"], items["Turso"]["detail"]), ("https://app.turso.tech/acme", "Database: brain"))
+        self.assertTrue(items["Langfuse"]["url"].endswith("/project/p%2F1/traces"))
+        self.assertEqual(items["Langfuse"]["state"], ["ok", "Connected"])
+        self.assertEqual(items["Qdrant"]["state"][0], "bad")
+        self.assertEqual(out["settings_url"], "https://huggingface.co/spaces/acme/os/settings")
+        self.assertTrue(all(x["url"].startswith(("https://", "http://127.0.0.1")) for x in items.values()))
+        shown = json.dumps(out)
+        for value in ("turso-secret", "qdrant-secret", "bridge-key", "example.turso.io"):
+            self.assertNotIn(value, shown)
+
+    def test_settings_report_problems_and_are_for_the_operator(self):
+        self.peer.projects = 401
+        self.assertEqual(self.settings()[1]["Langfuse"]["state"], ["bad", "Problem"])
+        self.assertEqual(self.settings()[1]["Turso"]["state"], ["bad", "Not set up"])
+        self.assertEqual(self.call("/api/settings", "claude-code")[0], 403)
+        self.assertEqual(self.call("/api/settings")[0], 401)
+
+    def test_a_follow_up_is_looked_up_with_the_questions_before_it(self):
+        earlier = ["old", "What is MatrixHub?"]
+        for text in ("How do I install it?", "And on Windows?", "come posso installarlo sul server?"):
+            self.assertIn("MatrixHub", brain_chat.search_text(text, earlier))
+        self.assertEqual(brain_chat.search_text("What port does Guardian listen on?", earlier), "What port does Guardian listen on?")
 
     def test_only_the_documents_used_are_linked(self):
         hits = [{"title": f"a/doc-{n}.md", "url": f"https://example.org/{n}", "text": "x"} for n in (1, 2, 3)]

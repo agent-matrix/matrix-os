@@ -125,9 +125,29 @@ def _auth():
         f"{os.environ['LANGFUSE_PUBLIC_KEY']}:{os.environ['LANGFUSE_SECRET_KEY']}".encode()).decode()
 
 
-def _send(name, started, ended, model, failed):
-    values = {"langfuse.trace.name": "matrix-os chat", "langfuse.observation.type": "generation" if model else "span",
+def project():
+    """Name and address of the Langfuse project that the keys belong to, or None."""
+    base = base_url()
+    if not (configured() and base):
+        return None
+    try:
+        with _opener.open(Request(base + "/api/public/projects", headers={"Authorization": _auth()}), timeout=8) as resp:
+            found = json.loads(resp.read(100_000))["data"][0]
+        return {"name": str(found["name"])[:80], "url": f"{base}/project/{quote(str(found['id']), safe='')}/traces"}
+    except (HTTPError, URLError, HTTPException, OSError, ValueError, KeyError, IndexError, TypeError):
+        return None
+
+
+NOT_STORED = "Text is not stored"   # shown in Langfuse in place of question and answer
+
+
+def _send(name, started, ended, model, failed, chat=""):
+    values = {"langfuse.trace.name": name, "langfuse.observation.input": NOT_STORED,
+              "langfuse.observation.output": "Failed" if failed else NOT_STORED,
+              "langfuse.observation.type": "generation" if model else "span",
               "langfuse.observation.level": "ERROR" if failed else "DEFAULT"}
+    if chat:
+        values["langfuse.session.id"] = chat   # one session for each chat
     if model:
         values["langfuse.observation.model.name"] = model
     span = {"traceId": secrets.token_hex(16), "spanId": secrets.token_hex(8), "name": name, "kind": 3,
@@ -146,10 +166,10 @@ def _send(name, started, ended, model, failed):
         pass   # monitoring never gets in the way of an answer
 
 
-def record(name, started, model="", failed=False):
+def record(name, started, model="", failed=False, chat=""):
     """Send one chat answer to Langfuse in the background, when it is set up."""
     if configured() and base_url():
-        threading.Thread(target=_send, args=(name, started, time.time_ns(), model, failed), daemon=True).start()
+        threading.Thread(target=_send, args=(name, started, time.time_ns(), model, failed, chat), daemon=True).start()
 
 
 def summarize(rows, truncated=False):

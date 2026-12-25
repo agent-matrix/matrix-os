@@ -430,16 +430,18 @@ class Workspace:
         hits, missing = [], ""
         if use_knowledge and not brain_chat.small_talk(message):
             try:
-                hits = self.knowledge.search(message)
+                hits = self.knowledge.search(brain_chat.search_text(
+                    message, [m["content"] for m in history if m["role"] == "user"]))
             except brain_knowledge.KnowledgeError:
                 missing = ", without your knowledge, which could not be searched"
-        answer, by = brain_chat.reply(history, message, hits)
+        new_id = chat_id or secrets.token_hex(8)
+        answer, by = brain_chat.reply(history, message, hits, new_id)
         by += missing
         with self.connection() as db:
             if chat_id:
                 self._owned(db, owner, chat_id)
             else:
-                chat_id = secrets.token_hex(8)
+                chat_id = new_id
                 db.execute("INSERT INTO chats(id,owner,title) VALUES(?,?,?)",
                            (chat_id, owner, " ".join(message.split())[:60]))
             for role, content in (("user", message), ("assistant", answer)):
@@ -457,7 +459,7 @@ class Workspace:
 
 # This public static page contains no task body, agent identity, or service
 # secret; ledger data is fetched client-side with the operator's token.
-from . import brain_chat, brain_connectors, brain_knowledge, brain_monitor, brain_systems, brain_terminal  # noqa: E402
+from . import brain_chat, brain_connectors, brain_knowledge, brain_monitor, brain_settings, brain_systems, brain_terminal  # noqa: E402
 from .brain_ui import INDEX  # noqa: E402
 from .mcp import error as mcp_error, respond as mcp_respond  # noqa: E402
 
@@ -707,6 +709,18 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
                     fields(self.request_body(), set())
                     return self.reply(brain_connectors.access(identities))
                 return self.reply(brain_connectors.overview())
+            if method == "GET" and path == "/api/settings":
+                actor = identities.authenticate(self.headers.get("Authorization"), self.headers.get("X-Matrix-Token"))
+                if actor[1] != "operator":
+                    raise Rejected(403, "settings are restricted to operators")
+
+                def database_works():
+                    try:
+                        ledger.list(actor, "")
+                        return True
+                    except Exception:   # whatever the driver raises, the page shows it as a problem
+                        return False
+                return self.reply(brain_settings.overview(database_works))
             if method == "GET" and path == "/api/monitor":
                 # Project-wide telemetry: operators only.
                 _name, role = identities.authenticate(self.headers.get("Authorization"),

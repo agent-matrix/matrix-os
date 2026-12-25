@@ -7,7 +7,7 @@ import re
 import secrets
 from concurrent.futures import ThreadPoolExecutor
 
-from . import brain_chat, brain_knowledge, brain_monitor, brain_systems
+from . import brain_chat, brain_systems
 from .mcp import READ, TEXT, WRITE, schema
 
 HF_TOKENS = "https://huggingface.co/settings/tokens/new?tokenType=read"
@@ -24,9 +24,7 @@ def overview():
         space = os.getenv("SPACE_ID", "")
         return {"tokens_url": HF_TOKENS, "settings_url": SPACE_SETTINGS.format(space) if re.fullmatch(r"[\w.-]+/[\w.-]+", space) else None,
                 "address": f"https://{host}/mcp" if re.fullmatch(r"[a-z0-9.-]+", host) else "/mcp",
-                "private_space": bool(space), "read_token": bool(os.getenv("HF_READ_TOKEN", "").strip()), "ollabridge": bridge.result(),
-                "stores": {"Turso": bool(os.getenv("TURSO_DATABASE_URL")), "Qdrant": brain_knowledge.configured(),
-                           "Langfuse": brain_monitor.configured()}}
+                "private_space": bool(space), "read_token": bool(os.getenv("HF_READ_TOKEN", "").strip()), "ollabridge": bridge.result()}
 
 
 def access(identities):
