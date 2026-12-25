@@ -557,18 +557,35 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
     return el("div.code", null, el("pre", null, el("code", null, text)), el("div.tools", null, c));
   }
   function drawConn(d){
-    connBox.textContent = ""; var o = d.ollabridge, a = panel("Answers the chat"), b = panel("Assistants that can work with Matrix OS"), c = panel("Memory and monitoring");
-    var row = function(name, about, t, more){ return el("div.row", {style: "grid-template-columns:minmax(0,1fr) auto"}, el("div", null, el("b", null, name), el("small", null, about)), tag(t), more ? el("details", {style: "grid-column:1/-1;min-width:0"}, el("summary", null, more[0]), more[1]) : null); };
-    a.body.appendChild(row("OllaBridge", o.configured ? "First choice, model “" + o.model + "”. " + o.detail + "." : "One gateway in front of all your AI models.", o.configured ? [o.ok ? "ok" : "bad", o.ok ? "Connected" : "Problem"] : ["", "Not connected"],
-      ["How to connect", steps("In the OllaBridge admin, create a key used only by Matrix OS.", "In this Space's Settings on Hugging Face, open Variables and secrets.", "Add it as a secret, not a variable, with the name OLLABRIDGE_API_KEY. The Space restarts and keeps it.", "Optional: the variable OLLABRIDGE_MODEL chooses another model or alias.")]));
-    a.body.appendChild(row("Matrix AI", o.configured ? "Backup: it answers when OllaBridge can't." : "Answers every message for now.", ["ok", "Ready"]));
-    var hf = d.private_space ? ' --header "Authorization: Bearer YOUR_HUGGING_FACE_TOKEN"' : "";
-    b.body.appendChild(row("Claude Code", "Reads status, tasks and knowledge, and reports finished work.", ["ok", "Available"], ["How to connect", el("div", null, el("p", {style: "margin-top:10px"}, "Inside the matrix-os repository it is already set up. For any other folder, run this once with your own values:"),
-      copyBox("claude mcp add --transport http matrix-os " + d.address + hf + ' --header "X-Matrix-Token: THE_CLAUDE_CODE_TOKEN"'), el("p.help", null, "Use the claude-code token, never the operator's. A Hugging Face read token is enough."))]));
-    b.body.appendChild(row("Claude on the web or desktop", "The same tools inside your Claude chats.", ["", "Not tested yet"], ["How to connect", steps("In Claude's settings, open Connectors and add a custom connector.", ["Use this address:", copyBox(d.address)], "Choose API key, sent as “Authorization: Bearer”, and give your Hugging Face read token.", "Choose “Add extra header”, with the name X-Matrix-Token and the claude-code token.")]));
-    b.body.appendChild(row("ChatGPT", "Can't connect directly yet.", ["", "Not available"], ["Why, and what to do", el("div", null, el("p", {style: "margin-top:10px"}, "ChatGPT accepts only public addresses with an OAuth sign-in or none at all, on its Business, Enterprise and Edu plans. This dashboard is private, and it should stay private."), el("p", {style: "margin-top:8px"}, "Until then, ChatGPT can report its checks on the shared GitHub issue. A separate public sign-in service would be needed to connect it here."))]));
-    Object.keys(d.stores).forEach(function(k){ c.body.appendChild(row(k, {Turso: "Keeps tasks, chats and saved servers after a restart.", Qdrant: "Searches your documents.", Langfuse: "Records how the AI performs, never the text."}[k], d.stores[k] ? ["ok", "Set up"] : ["bad", "Not set up"])); });
-    connBox.appendChild(a); connBox.appendChild(b); connBox.appendChild(c); connBox.appendChild(el("p.help", null, "Assistants use the same roles as people. None of them can deploy, open a server or approve their own work."));
+    connBox.textContent = ""; var o = d.ollabridge, a = panel("AI models"), b = panel("Assistants"), c = panel("Storage and monitoring");
+    var row = function(name, about, end){ var r = el("div.row", {style: "grid-template-columns:minmax(0,1fr) auto"}, el("div", null, el("b", null, name), el("small", null, about)), end); return r; };
+    a.body.appendChild(row("OllaBridge", o.configured ? "Answers your chat. " + o.detail + "." : "Add its key as a secret named OLLABRIDGE_API_KEY in the Space's settings.",
+      o.configured ? tag([o.ok ? "ok" : "bad", o.ok ? "Connected" : "Problem"]) : d.settings_url ? link(d.settings_url, "Open settings", ".btn") : tag(["", "Not connected"])));
+    a.body.appendChild(row("Matrix AI", o.configured ? "Answers when OllaBridge can't." : "Answers your chat.", tag(["ok", o.configured ? "Backup" : "Ready"])));
+    [["Claude Code", "Works on your projects, sees status and tasks, and reports finished work."], ["Claude app", "The same tools in Claude on the web or desktop."]].forEach(function(x){
+      var area = el("div", {style: "grid-column:1/-1;min-width:0"}), r = row(x[0], x[1], el("button", {type: "button", "aria-label": "Connect " + x[0], on: function(){ if (area.firstChild) area.textContent = ""; else connect(area, d, x[0]); }}, "Connect"));
+      r.appendChild(area); b.body.appendChild(r);
+    });
+    b.body.appendChild(row("ChatGPT", "It connects only to public addresses, and this dashboard is private.", tag(["", "Not possible yet"])));
+    var names = Object.keys(d.stores), off = names.filter(function(k){ return !d.stores[k]; });
+    c.body.appendChild(row(names.join(", "), "Keep your data, search your documents and record AI activity.", tag(off.length ? ["bad", "Not set up: " + off.join(", ")] : ["ok", "All set up"])));
+    connBox.appendChild(a); connBox.appendChild(b); connBox.appendChild(c); connBox.appendChild(el("p.help", null, "Assistants can't deploy, open a server or approve their own work."));
+  }
+  function connect(area, d, name){
+    area.appendChild(el("p.help", null, "Preparing…"));
+    if (d.private_space && !d.read_token) {
+      area.textContent = "";
+      area.appendChild(steps([link(d.tokens_url, "Create a Hugging Face token"), " of the type Read."], [link(d.settings_url || d.tokens_url, "Open this Space's settings"), " and add it as a secret, not a variable, named:", copyBox("HF_READ_TOKEN")], "When the Space has restarted, come back here and press Connect again."));
+      return;
+    }
+    api("/api/connectors/access", {}).then(function(k){
+      area.textContent = "";
+      if (!k.matrix || (d.private_space && !k.hugging_face)) { area.appendChild(el("p.help", {role: "alert"}, !k.matrix ? "MATRIX_BRAIN_IDENTITIES has no usable token for claude-code. Use only letters, digits, - and _." : "HF_READ_TOKEN doesn't look like a Hugging Face token. It starts with hf_.")); return; }
+      if (name === "Claude Code") area.appendChild(steps("On your own computer, where Claude Code is installed, open the Start menu, type PowerShell and open it. Don't use PuTTY or the Terminal tab here: those run on your server.",
+        ["Paste this and press Enter. You do this only once:", copyBox("claude mcp add --scope user --transport http matrix-os " + d.address + (d.private_space ? ' --header "Authorization: Bearer ' + k.hugging_face + '"' : "") + ' --header "X-Matrix-Token: ' + k.matrix + '"')], "Start Claude Code in any folder and ask: “What is the status of my Matrix systems?”"));
+      else area.appendChild(steps(["In Claude, open Settings, then Connectors, and add a custom connector with this address:", copyBox(d.address)], ["For sign-in, choose API key and paste:", copyBox(k.hugging_face || "")], ["Add an extra header named X-Matrix-Token and paste:", copyBox(k.matrix)]));
+      area.appendChild(el("p.help", null, "This contains your keys. Don't share it."));
+    }, function(e){ if (!e.stale) { area.textContent = ""; area.appendChild(el("p.help", {role: "alert"}, e.message)); } });
   }
 
   // chat

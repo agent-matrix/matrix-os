@@ -1,5 +1,5 @@
 // Browser check of Connectors and "Get help" against sample data. Needs Playwright (npm i -g playwright).
-//   python scripts/preview_dashboard.py 7861 &   node scripts/ui-checks/connectors.cjs 7861 /tmp/shots
+//   SPACE_ID=example/space SPACE_HOST=example.hf.space HF_READ_TOKEN=hf_aaaa python scripts/preview_dashboard.py 7861 &   node scripts/ui-checks/connectors.cjs 7861 /tmp/shots
 const { chromium } = require(require("child_process").execSync("npm root -g").toString().trim() + "/playwright");
 const D=process.argv[3]||require("os").tmpdir(), U="http://127.0.0.1:"+(process.argv[2]||7861);
 let bad=0; const ck=(n,v)=>{ if(!v) bad++; console.log((v?"ok   ":"FAIL ")+n); };
@@ -8,9 +8,9 @@ let bad=0; const ck=(n,v)=>{ if(!v) bad++; console.log((v?"ok   ":"FAIL ")+n); }
  for (const [n,o] of [["desk",{viewport:{width:1280,height:900},deviceScaleFactor:2}],["phone",{viewport:{width:390,height:844},deviceScaleFactor:2,colorScheme:"dark"}]]) {
   const p=await (await b.newContext(o)).newPage(); p.on("pageerror",e=>errs.push(String(e))); p.on("console",m=>m.type()==="error"&&errs.push(m.text()));
   await p.goto(U); await p.fill("#token","o".repeat(40)); await p.press("#token","Enter"); await p.waitForSelector("#app:not([hidden])");
-  await p.evaluate(()=>location.hash="connectors"); await p.waitForSelector("text=Answers the chat");
-  for (const s of await p.locator("#view summary").all()) await s.click();
-  ck(n+" one-line command",(await p.locator(".code code").first().textContent()).startsWith("claude mcp add")&&!(await p.locator(".code code").first().textContent()).includes("\n"));
+  await p.evaluate(()=>location.hash="connectors"); await p.click('[aria-label="Connect Claude Code"]');
+  await p.waitForSelector("text=type PowerShell"); const c=await p.locator(".code code").first().textContent();
+  ck(n+" ready command",/^claude mcp add --scope user --transport http matrix-os https:\/\/example\.hf\.space\/mcp --header "Authorization: Bearer hf_aaaa" --header "X-Matrix-Token: e{40}"$/.test(c));
   ck(n+" no overflow",await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await p.screenshot({path:`${D}/connectors-${n}.png`,fullPage:true});
   await p.evaluate(()=>location.hash="overview");
