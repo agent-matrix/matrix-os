@@ -8,12 +8,16 @@ models and the latest traces. Results are cached for 30 seconds.
 
 Only Langfuse's operational fields are read (names, types, levels, models,
 times, usage, cost); inputs, outputs and metadata are never requested.
+
+record() also sends one trace for each answer of the dashboard's chat, over
+OpenTelemetry's JSON format: who answered, model, time and success, no text.
 """
 from __future__ import annotations
 
 import base64
 import json
 import os
+import secrets
 import threading
 import time
 from datetime import datetime, timedelta, timezone
@@ -114,6 +118,38 @@ def fetch_observations(now=None):
         if not cursor or not page:
             return rows, False
     return rows, True
+
+
+def _auth():
+    return "Basic " + base64.b64encode(
+        f"{os.environ['LANGFUSE_PUBLIC_KEY']}:{os.environ['LANGFUSE_SECRET_KEY']}".encode()).decode()
+
+
+def _send(name, started, ended, model, failed):
+    values = {"langfuse.trace.name": "matrix-os chat", "langfuse.observation.type": "generation" if model else "span",
+              "langfuse.observation.level": "ERROR" if failed else "DEFAULT"}
+    if model:
+        values["langfuse.observation.model.name"] = model
+    span = {"traceId": secrets.token_hex(16), "spanId": secrets.token_hex(8), "name": name, "kind": 3,
+            "startTimeUnixNano": str(started), "endTimeUnixNano": str(ended),
+            "attributes": [{"key": k, "value": {"stringValue": v}} for k, v in values.items()],
+            "status": {"code": 2 if failed else 1}}
+    service = [{"key": "service.name", "value": {"stringValue": "matrix-os"}}]
+    body = {"resourceSpans": [{"resource": {"attributes": service},
+                               "scopeSpans": [{"scope": {"name": "matrix-os"}, "spans": [span]}]}]}
+    try:
+        with _opener.open(Request(base_url() + "/api/public/otel/v1/traces", data=json.dumps(body).encode(),
+                                  headers={"Authorization": _auth(), "Content-Type": "application/json",
+                                           "x-langfuse-ingestion-version": "4"}), timeout=10) as resp:
+            resp.read(1000)
+    except (HTTPError, URLError, HTTPException, OSError, ValueError):
+        pass   # monitoring never gets in the way of an answer
+
+
+def record(name, started, model="", failed=False):
+    """Send one chat answer to Langfuse in the background, when it is set up."""
+    if configured() and base_url():
+        threading.Thread(target=_send, args=(name, started, time.time_ns(), model, failed), daemon=True).start()
 
 
 def summarize(rows, truncated=False):

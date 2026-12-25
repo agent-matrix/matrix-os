@@ -1,10 +1,11 @@
-"""Static page served at / by the Brain gateway.
+"""The Matrix OS dashboard, served at / by the Brain gateway.
 
-Self-contained (no external fonts, scripts or images). It shows live gateway
-health and, when the operator pastes a gateway token, a read-only view of
-the ledger. The token lives only in this page's memory (never stored), is
-sent only to this origin in X-Matrix-Token, and every value from the ledger
-is inserted as text, never as HTML.
+One self-contained page: no external fonts, scripts or images. The gateway
+token lives only in this page's memory (never stored) and is sent only to this
+origin in X-Matrix-Token. Every value from the server is inserted as text,
+never as HTML, and links are used only when they are https. Chat answers are
+Markdown: marked renders them and DOMPurify cleans the result. The terminal is
+xterm.js. Those files are served by the gateway itself from matrix_os/static.
 """
 
 INDEX = r"""<!doctype html>
@@ -12,457 +13,677 @@ INDEX = r"""<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Matrix OS Brain</title>
-<meta name="description" content="Governed collaboration gateway: owner task, engineer implementation, independent QA, durable evidence.">
+<title>Matrix OS</title>
+<meta name="description" content="Status, tasks and activity of the Matrix systems in one place.">
 <style>
-:root{
-  --bg:#05080a;--bg2:#0a1014;--card:rgba(16,24,30,.72);--line:rgba(0,255,140,.14);--line2:rgba(255,255,255,.08);
-  --fg:#e6f2ec;--muted:#8aa39a;--dim:#5b7068;--accent:#00ff8c;--accent2:#00d4ff;--warn:#ffb020;--bad:#ff5470;
-  --mono:ui-monospace,SFMono-Regular,"JetBrains Mono",Menlo,Consolas,monospace;
+:root{color-scheme:light dark;
+  --bg:light-dark(#f6f7f7,#0e1211);--panel:light-dark(#fff,#161b1a);--side:light-dark(#fff,#121615);
+  --line:light-dark(#e1e5e3,#27302d);--ink:light-dark(#151a18,#e9efec);--muted:light-dark(#5a6661,#9aa8a2);
+  --hover:light-dark(#f0f3f1,#1d2422);--brand:light-dark(#0b7a43,#3ddc84);--on-brand:light-dark(#fff,#06210f);
+  --ok:light-dark(#0b7a43,#3ddc84);--warn:light-dark(#9a5b00,#f2b445);--bad:light-dark(#c02632,#ff7b81);
+  --ok-bg:light-dark(#e5f5ec,#12301f);--warn-bg:light-dark(#fdf1dc,#352813);--bad-bg:light-dark(#fdeaeb,#3a1a1d);--off-bg:light-dark(#edf0ef,#222a27);
   --sans:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
-  --r:16px;
-}
-*{box-sizing:border-box}
-[hidden]{display:none!important}
-html,body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--sans);-webkit-font-smoothing:antialiased}
-body{min-height:100vh;background:
-  radial-gradient(1200px 600px at 80% -10%,rgba(0,212,255,.10),transparent 60%),
-  radial-gradient(900px 500px at -10% 10%,rgba(0,255,140,.10),transparent 60%),var(--bg)}
-.grid-bg{position:fixed;inset:0;pointer-events:none;opacity:.35;
-  background-image:linear-gradient(var(--line2) 1px,transparent 1px),linear-gradient(90deg,var(--line2) 1px,transparent 1px);
-  background-size:44px 44px;mask-image:radial-gradient(ellipse at 50% 0%,#000 30%,transparent 75%)}
-a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
-.wrap{position:relative;max-width:1120px;margin:0 auto;padding:28px 22px 64px}
-header{display:flex;align-items:center;justify-content:space-between;gap:16px}
-.brand{display:flex;align-items:center;gap:12px;font-weight:700;letter-spacing:.2px}
-.logo{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;
-  background:linear-gradient(135deg,rgba(0,255,140,.25),rgba(0,212,255,.18));border:1px solid var(--line)}
-.brand small{display:block;font-weight:500;color:var(--muted);font-size:12px;letter-spacing:.4px}
-.pill{display:inline-flex;align-items:center;gap:8px;padding:7px 12px;border-radius:999px;border:1px solid var(--line2);
-  background:rgba(255,255,255,.03);font:600 12px var(--mono);color:var(--muted);text-transform:uppercase;letter-spacing:.8px}
-.dot{width:8px;height:8px;border-radius:50%;background:var(--dim)}
-.pill.ok{color:var(--accent);border-color:var(--line)}.pill.ok .dot{background:var(--accent);box-shadow:0 0 0 0 rgba(0,255,140,.6);animation:pulse 2s infinite}
-.pill.warn{color:var(--warn)}.pill.warn .dot{background:var(--warn)}
-.pill.bad{color:var(--bad)}.pill.bad .dot{background:var(--bad)}
-@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(0,255,140,.55)}70%{box-shadow:0 0 0 9px rgba(0,255,140,0)}100%{box-shadow:0 0 0 0 rgba(0,255,140,0)}}
-.hero{padding:64px 0 34px}
-.eyebrow{font:600 12px var(--mono);color:var(--accent);letter-spacing:2px;text-transform:uppercase}
-h1{font-size:clamp(34px,5.4vw,60px);line-height:1.04;margin:14px 0 16px;letter-spacing:-1.2px;font-weight:800}
-h1 .grad{background:linear-gradient(90deg,var(--accent),var(--accent2));-webkit-background-clip:text;background-clip:text;color:transparent}
-.lead{max-width:680px;color:var(--muted);font-size:17px;line-height:1.6;margin:0}
-.flow{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:38px 0 10px}
-.step{position:relative;padding:18px;border-radius:var(--r);background:var(--card);border:1px solid var(--line2);backdrop-filter:blur(8px)}
-.step:not(:last-child)::after{content:"";position:absolute;right:-12px;top:50%;width:10px;height:2px;background:linear-gradient(90deg,var(--accent),transparent)}
-.step .n{font:700 11px var(--mono);color:var(--accent);letter-spacing:1px}
-.step h3{margin:8px 0 6px;font-size:15px}
-.step p{margin:0;color:var(--muted);font-size:13px;line-height:1.5}
-.step .role{display:inline-block;margin-top:10px;font:600 11px var(--mono);padding:3px 8px;border-radius:6px;background:rgba(0,212,255,.08);color:var(--accent2);border:1px solid rgba(0,212,255,.18)}
-section{margin-top:44px}
-h2{font-size:13px;font:700 12px var(--mono);letter-spacing:2px;text-transform:uppercase;color:var(--muted);margin:0 0 14px}
-.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
-.card{padding:18px;border-radius:var(--r);background:var(--card);border:1px solid var(--line2)}
-.card b{display:block;font-size:14px;margin-bottom:6px}
-.card span{color:var(--muted);font-size:13px;line-height:1.5}
-.console{border-radius:20px;background:linear-gradient(180deg,rgba(16,24,30,.9),rgba(10,16,20,.9));border:1px solid var(--line);overflow:hidden}
-.bar{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line2);font:600 12px var(--mono);color:var(--muted)}
-.bar i{width:10px;height:10px;border-radius:50%;background:#2a3a35;display:inline-block}
-.bar .t{margin-left:8px}
-.cbody{padding:18px}
-.auth{display:flex;gap:10px;flex-wrap:wrap}
-input[type=password]{flex:1;min-width:220px;padding:12px 14px;border-radius:12px;border:1px solid var(--line2);background:#071014;color:var(--fg);font:14px var(--mono);outline:none}
-input[type=password]:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(0,255,140,.15)}
-button{cursor:pointer;padding:12px 16px;border-radius:12px;border:1px solid var(--line);background:linear-gradient(180deg,rgba(0,255,140,.18),rgba(0,255,140,.08));color:var(--fg);font:600 13px var(--sans)}
-button.ghost{background:transparent;border-color:var(--line2);color:var(--muted)}
-button:disabled{opacity:.5;cursor:default}
-.note{color:var(--dim);font-size:12px;margin:10px 2px 0}
-.msg{margin-top:12px;font:13px var(--mono);color:var(--warn)}
-.ledger{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:14px;margin-top:16px}
-.list{display:flex;flex-direction:column;gap:8px;max-height:460px;overflow:auto}
-.task{text-align:left;padding:12px 14px;border-radius:12px;border:1px solid var(--line2);background:rgba(255,255,255,.02);color:var(--fg)}
-.task:hover,.task.sel{border-color:var(--line);background:rgba(0,255,140,.05)}
-.task .id{font:600 13px var(--mono)}
-.task .goal{color:var(--muted);font-size:12px;margin-top:4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.chip{display:inline-block;font:600 10px var(--mono);letter-spacing:.6px;text-transform:uppercase;padding:3px 7px;border-radius:6px;border:1px solid var(--line2);color:var(--muted);margin-left:6px}
-.chip.qa_passed{color:var(--accent);border-color:var(--line)}.chip.awaiting_qa{color:var(--accent2);border-color:rgba(0,212,255,.25)}
-.chip.needs_repair,.chip.cancelled{color:var(--bad);border-color:rgba(255,84,112,.3)}.chip.qa_blocked{color:var(--warn)}
-.detail{border-radius:14px;border:1px solid var(--line2);padding:16px;min-height:180px;background:rgba(0,0,0,.18)}
-.detail h4{margin:0 0 4px;font:700 14px var(--mono)}
-.detail .meta{color:var(--muted);font-size:12px;margin-bottom:14px}
-.tl{list-style:none;margin:0;padding:0 0 0 16px;border-left:1px solid var(--line)}
-.tl li{position:relative;margin:0 0 14px;padding-left:10px}
-.tl li::before{content:"";position:absolute;left:-21px;top:4px;width:9px;height:9px;border-radius:50%;background:var(--bg);border:2px solid var(--accent)}
-.tl .k{font:700 12px var(--mono);text-transform:uppercase;letter-spacing:.8px}
-.tl .w{color:var(--dim);font:12px var(--mono)}
-.tl .s{color:var(--muted);font-size:13px;margin-top:4px;white-space:pre-wrap;word-break:break-word}
-.tl code{font:12px var(--mono);color:var(--accent2)}
-.empty{color:var(--dim);font-size:13px}
-.api{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
-.ep{display:flex;flex-wrap:wrap;gap:10px;align-items:baseline;padding:12px 14px;border-radius:12px;border:1px solid var(--line2);background:rgba(255,255,255,.02);font:13px var(--mono)}
-.ep .m{font-weight:700;color:var(--accent2);min-width:42px}
-.ep .d{color:var(--dim);font-family:var(--sans);font-size:12px;margin-left:auto;text-align:right}
-footer{margin-top:54px;padding-top:20px;border-top:1px solid var(--line2);display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;color:var(--dim);font-size:12px}
-@media (max-width:900px){.flow,.cards{grid-template-columns:repeat(2,1fr)}.step::after{display:none}.ledger,.api{grid-template-columns:1fr}}
-@media (max-width:520px){.flow,.cards{grid-template-columns:1fr}.hero{padding-top:40px}}
-@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 var(--sans);-webkit-font-smoothing:antialiased}
+h1,h2,h3,p,ul,dl,dd{margin:0;padding:0}ul{list-style:none}
+h1:focus{outline:0}h1{font-size:24px;line-height:1.2;font-weight:650;letter-spacing:-.01em}h2{font-size:16px;font-weight:620}
+a{color:var(--brand)}
+button,input,select,textarea{font:inherit;color:inherit}
+button,.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:0 14px;border:1px solid var(--line);border-radius:8px;background:var(--panel);cursor:pointer;text-decoration:none;color:var(--ink);font-weight:550;white-space:nowrap}
+button:hover,.btn:hover{background:var(--hover)}button:disabled{opacity:.55;cursor:default}
+.primary{background:var(--brand);border-color:var(--brand);color:var(--on-brand)}.primary:hover{background:var(--brand);filter:brightness(1.08)}
+.quiet{border-color:transparent;background:none}.danger{color:var(--bad)}
+:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+input,select,textarea{width:100%;min-height:42px;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);font-size:16px}
+textarea{min-height:96px;resize:vertical}label{display:block;font-weight:550;margin-bottom:6px}
+.help{color:var(--muted);font-size:13.5px;margin-top:5px}.error{color:var(--bad);font-size:14px}.error:empty{display:none}
+code{font-family:var(--mono);font-size:13px;overflow-wrap:anywhere}
+.mark{width:30px;height:30px;flex:none}
+
+/* sign in */
+#gate{min-height:100%;display:grid;place-items:center;padding:24px 16px}
+#gate form{width:100%;max-width:380px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:30px 28px;display:grid;gap:18px}
+#gate .brand{display:flex;align-items:center;gap:12px}#gate p{color:var(--muted)}
+
+/* frame */
+#app{display:grid;grid-template-columns:224px minmax(0,1fr);min-height:100%}
+aside{background:var(--side);border-right:1px solid var(--line);padding:20px 12px;display:flex;flex-direction:column;gap:22px;position:sticky;top:0;height:100vh}
+.brand{display:flex;align-items:center;gap:10px;font-weight:650;font-size:17px}aside .brand{padding:0 8px}
+nav{display:grid;gap:2px}
+nav a{display:flex;align-items:center;gap:11px;min-height:40px;padding:0 10px;border-radius:8px;color:var(--muted);text-decoration:none;font-weight:550}
+nav a:hover{background:var(--hover);color:var(--ink)}nav a[aria-current]{background:var(--ok-bg);color:var(--brand)}
+nav svg{width:19px;height:19px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+nav .count{margin-left:auto;min-width:22px;padding:0 6px;border-radius:11px;background:var(--bad-bg);color:var(--bad);font-size:13px;text-align:center}
+.who{margin-top:auto;border-top:1px solid var(--line);padding:14px 8px 0;display:grid;gap:8px}.who span{color:var(--muted);font-size:13.5px}
+.who button{justify-self:start;min-height:36px;margin-left:-14px}
+main{padding:28px clamp(16px,3.2vw,44px) 60px;max-width:1240px;width:100%}
+.top{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:22px}
+.top p{color:var(--muted);margin-top:4px}.top .acts{display:flex;gap:8px;flex-wrap:wrap}
+
+/* pieces */
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.panel>header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 18px;border-bottom:1px solid var(--line)}
+.panel>header span{color:var(--muted);font-size:13.5px}
+.stack{display:grid;gap:18px}.cols{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:18px;align-items:start}
+.banner{display:flex;gap:14px;align-items:center;padding:18px 20px;border-radius:12px;background:var(--off-bg)}
+.banner b{font-size:18px;font-weight:620;display:block;line-height:1.3}.banner i{width:12px;height:12px;border-radius:50%;background:var(--muted);flex:none}
+.banner.ok{background:var(--ok-bg)}.banner.ok i{background:var(--ok)}.banner.bad{background:var(--bad-bg)}.banner.bad i{background:var(--bad)}.banner.warn{background:var(--warn-bg)}.banner.warn i{background:var(--warn)}
+.figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.figs div{padding:16px 18px;border-left:1px solid var(--line)}.figs div:first-child{border-left:0}
+.figs dt{color:var(--muted);font-size:14px}.figs dd{font-size:27px;font-weight:620;line-height:1.25;font-variant-numeric:tabular-nums}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px 16px;align-items:center;padding:13px 18px;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}.row b{font-weight:580}.row small{display:block;color:var(--muted);font-size:13.5px}
+.row .num{color:var(--muted);font-variant-numeric:tabular-nums;font-size:14px;white-space:nowrap;text-align:right}
+.row .btn{min-height:36px}
+.tag{display:inline-flex;align-items:center;gap:7px;padding:3px 10px;border-radius:20px;font-size:13.5px;font-weight:550;background:var(--off-bg);color:var(--muted);white-space:nowrap}
+.tag::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.tag.ok{background:var(--ok-bg);color:var(--ok)}.tag.warn{background:var(--warn-bg);color:var(--warn)}.tag.bad{background:var(--bad-bg);color:var(--bad)}
+.empty{padding:26px 18px;color:var(--muted);text-align:center}
+.filters{display:flex;gap:6px;flex-wrap:wrap}.filters button{min-height:36px;padding:0 12px}.filters button[aria-pressed=true]{background:var(--ok-bg);border-color:transparent;color:var(--brand)}
+.task{display:block;width:100%;text-align:left;border:0;border-top:1px solid var(--line);border-radius:0;padding:13px 18px;background:none;white-space:normal;font-weight:400;min-height:0}
+.task:first-child{border-top:0}.task[aria-current]{background:var(--hover);box-shadow:inset 3px 0 var(--brand)}
+.task b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-weight:580;overflow-wrap:anywhere}
+.task div{display:flex;justify-content:space-between;gap:10px;margin-top:7px;color:var(--muted);font-size:13.5px;align-items:center;flex-wrap:wrap}
+#detail .in{padding:18px;display:grid;gap:16px}#detail .goal{font-size:16px;white-space:pre-wrap;overflow-wrap:anywhere}
+.facts{display:grid;grid-template-columns:96px minmax(0,1fr);gap:7px 14px}.facts dt{color:var(--muted)}.facts dd{overflow-wrap:anywhere}
+.steps li{position:relative;padding:0 0 18px 24px;overflow-wrap:anywhere}.steps li::before{content:"";position:absolute;left:3px;top:7px;width:9px;height:9px;border-radius:50%;background:var(--brand)}
+.steps li::after{content:"";position:absolute;left:7px;top:20px;bottom:-3px;width:1px;background:var(--line)}.steps li:last-child{padding-bottom:0}.steps li:last-child::after{display:none}
+.steps small{display:block;color:var(--muted);font-size:13.5px}.steps p{margin-top:4px;white-space:pre-wrap}
+.act{border-top:1px solid var(--line);padding-top:16px;display:grid;gap:14px}
+.bar{height:6px;border-radius:3px;background:var(--off-bg);margin-top:6px;overflow:hidden}.bar i{display:block;height:100%;background:var(--brand)}
+.list{padding:18px;display:grid;gap:14px}.list li{color:var(--muted)}.list b{display:block;color:var(--ink);font-weight:580}
+.tools{margin:0;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.live{background:#0b0f0e;border-radius:12px;overflow:hidden;border:1px solid var(--line)}
+.live header{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;background:var(--panel);border-bottom:1px solid var(--line)}
+.live .screen{height:max(300px,calc(100vh - 300px));padding:10px 4px 10px 12px}.live button{min-height:36px}
+.chat{display:grid;grid-template-columns:250px minmax(0,1fr);gap:18px;height:max(420px,calc(100vh - 170px))}
+.chat .past{display:flex;flex-direction:column;overflow:hidden}.chat .past>div{overflow:auto}
+.past button.item{display:block;width:100%;min-height:0;border:0;border-radius:0;background:none;text-align:left;padding:10px 16px;font-weight:500;overflow:hidden;text-overflow:ellipsis}
+.past button.item[aria-current]{background:var(--hover);box-shadow:inset 3px 0 var(--brand)}.past button.item small{display:block;color:var(--muted);font-weight:400}
+.talk{display:flex;flex-direction:column}.talk .log{flex:1;overflow:auto;padding:22px clamp(14px,3vw,34px);display:flex;flex-direction:column;gap:18px}
+.msg{max-width:74ch;overflow-wrap:anywhere}.msg.user{align-self:flex-end;background:var(--ok-bg);padding:10px 15px;border-radius:14px;white-space:pre-wrap;max-width:min(74ch,85%)}
+.msg>:is(.code,p,ul,ol,pre,table,blockquote,h1,h2,h3,h4)+*{margin-top:12px}.msg ul,.msg ol{padding-left:22px;list-style:revert}.msg :is(h1,h2,h3,h4){font-size:16px}
+.msg table{border-collapse:collapse;display:block;overflow:auto}.msg :is(td,th){border:1px solid var(--line);padding:5px 10px;text-align:left}
+.code{border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-top:12px}.code pre{margin:0;padding:12px 14px;overflow:auto;background:var(--bg)}.code pre code{overflow-wrap:normal}
+.code .tools{padding:6px 8px;border-top:1px solid var(--line)}.code button{min-height:32px;padding:0 10px;font-size:14px}
+.talk form{border-top:1px solid var(--line);padding:12px;display:grid;gap:8px}.talk .send{display:flex;gap:8px;align-items:flex-end}.talk textarea{min-height:46px;height:46px;max-height:180px;resize:none}
+.talk .send button{min-height:46px}
+details>summary{cursor:pointer}dialog{border:1px solid var(--line);border-radius:14px;padding:0;background:var(--panel);color:var(--ink);width:min(560px,calc(100vw - 32px))}dialog::backdrop{background:rgba(5,12,9,.5)}
+dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}.end{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+@media(max-width:900px){.chat{grid-template-columns:minmax(0,1fr);height:auto}.chat .past{max-height:180px}.talk{height:max(420px,calc(100vh - 240px))}}
+@media(max-width:1020px){.cols{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){
+  #app{display:block}aside{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line);padding:12px 16px 8px;display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center}
+  aside .brand{padding:0}.who{margin:0;border:0;padding:0}.who div{display:none}nav{grid-column:1/-1;grid-row:2;display:flex;overflow-x:auto;margin:0 -16px;padding:0 12px}nav a{flex:none}nav svg{display:none}
+  .figs{grid-template-columns:1fr 1fr}.figs div:nth-child(3){border-left:0}.figs div:nth-child(n+3){border-top:1px solid var(--line)}
+  main{padding-top:20px}.row{padding-inline:14px}.row .num{display:none}.two{grid-template-columns:1fr}}
+@media(max-width:460px){.row{grid-template-columns:minmax(0,1fr) auto}.row .btn,.row>button{grid-column:1/-1}}
+@media(prefers-reduced-motion:no-preference){button,.btn,nav a{transition:background .12s}}
 </style>
 </head>
 <body>
-<div class="grid-bg" aria-hidden="true"></div>
-<div class="wrap">
-  <header>
-    <div class="brand">
-      <div class="logo" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#00ff8c" stroke-width="2" stroke-linecap="round"><path d="M4 18V6l8 7 8-7v12"/></svg></div>
-      <div>Matrix OS <span style="color:var(--accent)">Brain</span><small>Governed collaboration gateway</small></div>
-    </div>
-    <a href="/monitor" class="pill" style="margin-left:auto;margin-right:10px;text-decoration:none">◉ monitor</a>
-    <span id="status" class="pill" role="status" aria-live="polite"><span class="dot"></span><span id="statusText">checking</span></span>
-  </header>
-
-  <div class="hero">
-    <div class="eyebrow">Implementation → independent QA → evidence</div>
-    <h1>Every change, <span class="grad">verified</span><br>before it counts.</h1>
-    <p class="lead">An authenticated, append-only ledger where the owner assigns work, an engineer records the exact commit, and an independent verifier records the outcome. Nothing here executes code or deploys anything.</p>
-    <div class="flow">
-      <div class="step"><div class="n">01</div><h3>Owner task</h3><p>Goal, target repository, and the assigned engineer and verifier.</p><span class="role">operator</span></div>
-      <div class="step"><div class="n">02</div><h3>Implementation</h3><p>The engineer pins the full 40-character commit and a summary.</p><span class="role">engineer</span></div>
-      <div class="step"><div class="n">03</div><h3>Independent QA</h3><p>The verifier tests that exact commit: PASS, FAIL or BLOCKED.</p><span class="role">verifier</span></div>
-      <div class="step"><div class="n">04</div><h3>Evidence</h3><p>An append-only timeline, durable across restarts and rebuilds.</p><span class="role">ledger</span></div>
-    </div>
-  </div>
-
-  <section>
-    <h2>Guarantees</h2>
-    <div class="cards">
-      <div class="card"><b>Roles enforced</b><span>Only the operator creates tasks; only the assigned engineer and verifier can add their events.</span></div>
-      <div class="card"><b>Commit-pinned</b><span>Verification must name the same commit as the implementation it checks.</span></div>
-      <div class="card"><b>Append-only</b><span>Event IDs are unique; a replay with different content is rejected.</span></div>
-      <div class="card"><b>No execution</b><span>No run, merge or deploy endpoints. QA passed is evidence, not approval.</span></div>
-    </div>
-  </section>
-
-  <section>
-    <h2>Ledger console</h2>
-    <div class="console">
-      <div class="bar"><i></i><i></i><i></i><span class="t">read-only · tokens stay in this page's memory</span></div>
-      <div class="cbody">
-        <form class="auth" id="auth" autocomplete="off">
-          <input type="password" id="token" placeholder="Gateway token (X-Matrix-Token)" aria-label="Gateway token" spellcheck="false">
-          <button type="submit" id="connect">Open ledger</button>
-          <button type="button" class="ghost" id="forget" disabled>Forget token</button>
-        </form>
-        <p class="note">Sent only to this origin in the <code>X-Matrix-Token</code> header. Never saved; closing or reloading the page forgets it.</p>
-        <div class="msg" id="msg" role="alert"></div>
-        <div class="ledger" id="ledger" hidden>
-          <div class="list" id="list"></div>
-          <div class="detail" id="detail"><p class="empty">Select a task to see its timeline.</p></div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section>
-    <h2>API</h2>
-    <div class="api">
-      <div class="ep"><span class="m">GET</span>/api/health<span class="d">public status</span></div>
-      <div class="ep"><span class="m">GET</span>/v1/tasks<span class="d">tasks you take part in</span></div>
-      <div class="ep"><span class="m">POST</span>/v1/tasks<span class="d">operator</span></div>
-      <div class="ep"><span class="m">GET</span>/v1/tasks/{id}<span class="d">task + timeline</span></div>
-      <div class="ep"><span class="m">POST</span>/v1/tasks/{id}/implementation<span class="d">engineer</span></div>
-      <div class="ep"><span class="m">POST</span>/v1/tasks/{id}/verification<span class="d">verifier</span></div>
-    </div>
-  </section>
-
-  <footer>
-    <span>Matrix OS Brain · Agent-Matrix</span>
-    <span>JSON only · bounded bodies · constant-time token checks · fail closed</span>
-  </footer>
+<div id="gate">
+  <form id="auth" autocomplete="off">
+    <div class="brand"><svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--brand)"/><path d="M8 23V9l8 9 8-9v14" fill="none" stroke="var(--on-brand)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><h1>Matrix OS</h1></div>
+    <p>Sign in to see and manage the Matrix systems.</p>
+    <div><label for="token">Access token</label>
+      <input type="password" id="token" spellcheck="false" autocomplete="off" aria-describedby="tokenhelp">
+      <p class="help" id="tokenhelp">Kept only while this page is open. It is never saved.</p></div>
+    <p class="error" id="msg" role="alert"></p>
+    <button type="submit" class="primary">Sign in</button>
+  </form>
 </div>
+
+<div id="app" hidden>
+  <aside>
+    <div class="brand"><svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--brand)"/><path d="M8 23V9l8 9 8-9v14" fill="none" stroke="var(--on-brand)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>Matrix OS</div>
+    <nav aria-label="Sections">
+      <a href="#overview"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>Overview</a>
+      <a href="#systems"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="6" rx="1.5"/><rect x="4" y="14" width="16" height="6" rx="1.5"/><path d="M8 7h.01M8 17h.01"/></svg>Systems<span class="count" id="n-systems" hidden></span></a>
+      <a href="#tasks"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/></svg>Tasks<span class="count" id="n-tasks" hidden></span></a>
+      <a href="#chat"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H10l-5 4v-4H4z"/></svg>Chat</a>
+      <a href="#terminal" id="nav-terminal"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 10l3 2-3 2M12 15h4"/></svg>Terminal</a>
+      <a href="#knowledge" id="nav-knowledge"><svg viewBox="0 0 24 24"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11"/></svg>Knowledge</a>
+      <a href="#connectors" id="nav-connectors"><svg viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/></svg>Connectors</a>
+      <a href="#activity"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>AI activity</a>
+      <a href="#access"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.500 8-8 9-4.500-1-8-4-8-9V6z"/></svg>Access</a>
+    </nav>
+    <div class="who"><div><b id="me"></b><br><span id="role"></span></div><button type="button" class="quiet" id="out">Sign out</button></div>
+  </aside>
+  <main>
+    <div class="top"><div><h1 id="title" tabindex="-1"></h1><p id="sub"></p></div>
+      <div class="acts"><button type="button" id="refresh">Refresh</button><button type="button" class="primary" id="new" hidden>New task</button></div></div>
+    <div id="view" class="stack" aria-live="off"></div>
+  </main>
+</div>
+
+<dialog id="dlg" aria-labelledby="dlgt"><form id="create" autocomplete="off">
+  <h2 id="dlgt">New task</h2>
+  <div><label for="goal">What should be done?</label><textarea id="goal" maxlength="8000" required></textarea></div>
+  <div><label for="target">Where?</label><input id="target" maxlength="512" required placeholder="agent-matrix/matrix-hub, branch ultimate"><p class="help">The repository and branch, or the page.</p></div>
+  <div class="two"><div><label for="engineer">Who does it</label><select id="engineer" required></select></div>
+    <div><label for="verifier">Who checks it</label><select id="verifier" required></select></div></div>
+  <p class="help">This records the task for them. It does not run or deploy anything.</p>
+  <p class="error" id="cmsg" role="alert"></p>
+  <div class="end"><button type="button" class="quiet" id="cancel">Cancel</button><button type="submit" class="primary" id="save">Create task</button></div>
+</form></dialog>
+
+<dialog id="srv" aria-labelledby="srvt"><form id="addserver" autocomplete="off">
+  <h2 id="srvt">Add a server</h2>
+  <div id="srv1" class="stack">
+    <div><label for="sname">Name</label><input id="sname" maxlength="80" required placeholder="MatrixHub server"></div>
+    <div class="two"><div><label for="shost">Address</label><input id="shost" maxlength="253" required spellcheck="false" placeholder="203.0.113.10"></div>
+      <div><label for="sport">Port</label><input id="sport" type="number" min="1" max="65535" value="22" required></div></div>
+    <p class="help" id="porthelp" hidden>This dashboard runs on Hugging Face, which blocks SSH’s usual port 22. The server must also accept SSH on port 8080; the guide in docs/hf-brain-space.md has the two steps.</p>
+    <div><label for="suser">User name</label><input id="suser" maxlength="64" required spellcheck="false" autocapitalize="none" placeholder="ubuntu or opc"><p class="help">Oracle servers use “ubuntu” on Ubuntu and “opc” on Oracle Linux.</p></div>
+  </div>
+  <div id="srv2" class="stack" hidden><p>This server answered. Its identity is:</p><code id="sfp"></code><p class="help">If PuTTY shows the same SHA256 value for this server, it is the right one. Matrix OS will stop the connection if it ever changes.</p></div>
+  <p class="error" id="smsg" role="alert"></p>
+  <div class="end"><button type="button" class="quiet" data-close>Cancel</button><button type="submit" class="primary" id="ssave">Continue</button></div>
+</form></dialog>
+
+<dialog id="conn" aria-labelledby="connt"><form id="signin" autocomplete="off">
+  <h2 id="connt">Connect</h2>
+  <div><label for="ckey">Key file</label><input id="ckey" type="file"><p class="help">Your PuTTY .ppk file or an OpenSSH key. It is used to connect and is never saved; this page forgets it when you sign out.</p></div>
+  <div><label for="cphrase">Key passphrase, if it has one</label><input id="cphrase" type="password" autocomplete="off"></div>
+  <details><summary>Use a password instead</summary><div style="margin-top:10px"><label for="cpass">Password</label><input id="cpass" type="password" autocomplete="off"></div></details>
+  <p class="error" id="nmsg" role="alert"></p>
+  <div class="end"><button type="button" class="quiet" data-close>Cancel</button><button type="submit" class="primary" id="cgo">Connect</button></div>
+</form></dialog>
+
 <script>
 (function(){
   "use strict";
-  var token = "";
-  var $ = function(id){ return document.getElementById(id); };
-  function el(tag, cls, text){ var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = String(text); return e; }
-
-  function setStatus(kind, text){ var p = $("status"); p.className = "pill " + kind; $("statusText").textContent = text; }
-  function health(){
-    fetch("/api/health", {cache: "no-store"}).then(function(r){ return r.json(); }).then(function(d){
-      if (d.status === "ready") setStatus("ok", "ready"); else setStatus("warn", d.status || "unknown");
-    }).catch(function(){ setStatus("bad", "unreachable"); });
+  function $(id){ return document.getElementById(id); }
+  // el("div.cls", {attr}, child, child…): text children are always text nodes
+  function el(spec, attrs){
+    var p = spec.split("."), e = document.createElement(p[0]), i;
+    if (p.length > 1) e.className = p.slice(1).join(" ");
+    for (var k in (attrs || {})) { if (k === "on") e.addEventListener("click", attrs.on); else if (attrs[k] != null && attrs[k] !== false) e.setAttribute(k, attrs[k] === true ? "" : attrs[k]); }
+    for (i = 2; i < arguments.length; i++) { var c = arguments[i]; if (c != null && c !== false) e.appendChild(c.nodeType ? c : document.createTextNode(String(c))); }
+    return e;
   }
-  health(); setInterval(health, 30000);
+  function link(url, text, cls){
+    if (String(url || "").indexOf("https:" + "//") !== 0) return null;
+    return el("a" + (cls || ""), {href: url, target: "_blank", rel: "noopener noreferrer"}, text);
+  }
+  function ago(t){
+    var s = (Date.now() - new Date(t).getTime()) / 1000; if (!t || isNaN(s)) return "";
+    if (s < 60) return "just now"; if (s < 3600) return Math.floor(s / 60) + " min ago";
+    if (s < 86400) return Math.floor(s / 3600) + " h ago"; var d = Math.floor(s / 86400); return d === 1 ? "yesterday" : d + " days ago";
+  }
+  function dur(v){ return v == null ? "–" : v >= 1000 ? (v / 1000).toFixed(1) + " s" : v + " ms"; }
+  function short(n){ return n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(n); }
 
-  // Every sign-in, token change or "Forget" starts a new generation and
-  // aborts in-flight requests; a response from an older generation is dropped.
-  var gen = 0, ctl = null, detailSeq = 0;
-  function newSession(){ gen++; if (ctl) ctl.abort(); ctl = new AbortController(); }
-  function stale(g){ var e = new Error("stale"); e.stale = true; return e; }
-  function api(path){
+  var STATE = {ok: ["ok", "Working"], slow: ["warn", "Slow"], down: ["bad", "Not working"], unknown: ["", "Unknown"], running: ["warn", "Running"]};
+  var RUN = {ok: "Succeeded", down: "Failed", running: "Running", unknown: "Unknown"};
+  var TASK = {awaiting_implementation: ["warn", "To do"], awaiting_qa: ["warn", "To check"], needs_repair: ["bad", "Needs repair"], qa_blocked: ["bad", "Check blocked"], qa_passed: ["ok", "Passed"], cancelled: ["", "Cancelled"]};
+  var EVENT = {create: "Task created", implementation: "Work recorded", verification: "Checked", cancel: "Cancelled"};
+  function taskInfo(s){ return TASK[s] || ["", String(s).replace(/_/g, " ")]; }
+  function tag(pair){ return el("span.tag" + (pair[0] ? "." + pair[0] : ""), null, pair[1]); }
+
+  // One session: signing out or in again aborts its requests, and an answer
+  // that arrives for an older session is dropped.
+  var token = "", gen = 0, ctl = null, me = null, timer = null, view = "overview", filter = "open", picked = null, detail = null, detailSeq = 0, form = null,
+    detailBox = el("section.panel", {id: "detail"});   // one element for the whole session, so a redraw keeps a half-filled form
+  var data = {}, fail = {}, busy = {};
+  function api(path, body){
+    var g = gen, opt = {headers: {"X-Matrix-Token": token}, cache: "no-store", signal: ctl.signal};
+    if (body) { opt.method = "POST"; opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(body); }
+    return fetch(path, opt).then(function(r){
+      return r.json().catch(function(){ return {}; }).then(function(d){
+        if (g !== gen) throw {stale: true};
+        if (r.status === 401) { signOut("Your access token was not accepted."); throw {stale: true}; }
+        if (!r.ok) throw new Error(d.message ? d.message : r.status === 503 ? "The task record can't be reached right now. Try again in a minute." : r.status === 403 ? "Your role can't do this." : r.status === 409 ? "The task has changed. Refresh and try again." : "The request failed (" + r.status + ").");
+        return d;
+      });
+    }, function(e){ throw g !== gen || e.name === "AbortError" ? {stale: true} : new Error("No connection to Matrix OS."); });
+  }
+  function load(key, path){
+    if (busy[key]) return busy[key];
     var g = gen;
-    return fetch(path, {headers: {"X-Matrix-Token": token}, cache: "no-store", signal: ctl.signal}).then(function(r){
-      if (g !== gen) throw stale(g);
-      if (r.status === 401) throw new Error("Token not accepted.");
-      if (r.status === 503) throw new Error("Ledger unavailable right now.");
-      if (!r.ok) throw new Error("Request failed (" + r.status + ").");
-      return r.json().then(function(d){ if (g !== gen) throw stale(g); return d; });
-    });
+    var p = api(path).then(function(d){ data[key] = d; fail[key] = null; }, function(e){ if (e.stale) return; fail[key] = e.message; })
+      .then(function(){ if (g !== gen) return; busy[key] = null; draw(); });
+    busy[key] = p; return p;
   }
-  function ignorable(err){ return err && (err.stale || err.name === "AbortError"); }
-  function chip(status){ return el("span", "chip " + String(status).replace(/[^a-z_]/g, ""), String(status).replace(/_/g, " ")); }
-
-  function showTask(id, btn){
-    Array.prototype.forEach.call(document.querySelectorAll(".task"), function(b){ b.classList.remove("sel"); });
-    if (btn) btn.classList.add("sel");
-    var d = $("detail"); d.textContent = ""; d.appendChild(el("p", "empty", "Loading…"));
-    var mine = ++detailSeq;
-    api("/v1/tasks/" + encodeURIComponent(id)).then(function(t){
-      if (mine !== detailSeq) return;   // a later click won
-      d.textContent = "";
-      var h = el("h4", null, t.id); h.appendChild(chip(t.status)); d.appendChild(h);
-      d.appendChild(el("div", "meta", t.target + " · engineer " + t.engineer + " · verifier " + t.verifier));
-      d.appendChild(el("div", "s", t.goal));
-      var ul = el("ul", "tl"); ul.style.marginTop = "16px";
-      (t.events || []).forEach(function(e){
-        var li = el("li");
-        li.appendChild(el("div", "k", e.kind + " · " + e.status.replace(/_/g, " ")));
-        li.appendChild(el("div", "w", e.actor + " · " + e.created_at + " · " + e.id));
-        var p = e.payload || {};
-        if (p.commit) { var c = el("div", "s"); c.appendChild(el("span", null, "commit ")); c.appendChild(el("code", null, p.commit)); li.appendChild(c); }
-        if (p.outcome) li.appendChild(el("div", "s", "outcome: " + p.outcome));
-        if (p.summary) li.appendChild(el("div", "s", p.summary));
-        ul.appendChild(li);
-      });
-      d.appendChild(ul);
-      d.appendChild(el("p", "note", "Evidence is participant-reported; QA passed is not owner approval."));
-    }).catch(function(err){ if (ignorable(err) || mine !== detailSeq) return; d.textContent = ""; d.appendChild(el("p", "msg", err.message)); });
+  function refresh(){
+    load("tasks", "/v1/tasks"); load("services", "/api/services"); load("workflows", "/api/workflows");
+    if (me.role === "operator") load("monitor", "/api/monitor");
+    if (picked) loadDetail();
+  }
+  function loadDetail(){
+    var mine = ++detailSeq, id = picked;
+    api("/v1/tasks/" + encodeURIComponent(id)).then(function(t){ if (mine !== detailSeq) return; detail = t; fail.detail = null; drawDetail(); },
+      function(e){ if (e.stale || mine !== detailSeq) return; fail.detail = e.message; drawDetail(); });
   }
 
-  function load(){
-    $("msg").textContent = "";
-    page("", true);
+  // views
+  var VIEWS = {overview: "Overview", systems: "Systems", tasks: "Tasks", chat: "Chat", terminal: "Terminal", knowledge: "Knowledge", connectors: "Connectors", activity: "AI activity", access: "Access"};
+  var SUBS = {systems: "Every part of Matrix, checked live.", tasks: "Work for the engineers, checked by someone else.", terminal: "Work on your servers over SSH.", knowledge: "The documents the chat can look things up in.", connectors: "What answers the chat, and which assistants can work with Matrix OS.", activity: "What Matrix AI did in the last 24 hours.", access: "Who you are and what this dashboard can do."};
+  function wait(key){ return el("p.empty", null, fail[key] || "Loading…"); }
+  function items(key){ return data[key] && !fail[key] ? data[key].items : null; }
+  function serviceRow(s){ return el("div.row", null, el("div", null, el("b", null, s.name), el("small", null, s.about)), el("div.num", null, s.ms == null ? "" : dur(s.ms)), tag(s.state === "unknown" ? ["", s.detail] : STATE[s.state] || STATE.unknown)); }
+  // Facts and safe first checks for each system: they work even when no assistant answers.
+  var HELP = {
+    website: ["The website is hosted on Vercel and reads the Hub API.", []],
+    hub: ["The Hub API runs in the Docker container matrix-hub on my Ubuntu server. Its PostgreSQL database is hosted by Aiven.", ["docker ps -a --filter name=matrix-hub", "docker logs --tail 60 matrix-hub", "df -h / && free -m"]],
+    search: ["Search is part of the Hub API (Docker container matrix-hub on my Ubuntu server) and uses the PostgreSQL database at Aiven. A query is stopped after 3 seconds.", ["docker logs --tail 60 matrix-hub", "docker stats --no-stream"]],
+    "matrix-ai": ["Matrix AI is a Hugging Face Space. It uses Groq, Gemini and the Hugging Face router.", []],
+    ollabridge: ["OllaBridge is the gateway to the AI models and runs as a Hugging Face Space.", []],
+    matrixlab: ["MatrixLab is a Hugging Face Space.", []],
+    deploy: ["This GitHub workflow in matrix-hub puts a new version on my server. If it fails, the old version should keep running.", ["docker ps -a --filter name=matrix-hub"]],
+    registry: ["This weekly GitHub workflow in the catalog repository opens a pull request with new entries.", []],
+    ibm: ["This GitHub workflow in the catalog repository updates the IBM entries.", []],
+    "import": ["This GitHub workflow in matrixhub-db copies the catalog into the PostgreSQL database at Aiven. A full disk or a dropped connection can stop it.", []]
+  };
+  function helpWith(x, when){
+    var h = HELP[x.id] || ["", []];
+    return el("button", {type: "button", on: function(){
+      draft = "Help me recover from a problem.\n\nSystem: " + x.name + "\nStatus: " + x.detail + (when ? " (" + ago(when) + ")" : "") + (x.ms ? ", answered in " + dur(x.ms) : "") + "\nFacts: " + h[0] +
+        "\nOther systems with problems: " + (problems().filter(function(p){ return p[1] !== x.name; }).map(function(p){ return p[1]; }).join(", ") || "none") +
+        (h[1].length ? "\nSafe first checks, which only read:\n" + h[1].map(function(c){ return "- " + c; }).join("\n") : "") +
+        "\n\nTell me the likely causes, what to check first, and how to recover step by step.";
+      if (chatBox.firstChild && !asking) openChat(""); location.hash = "chat";
+    }}, "Get help");
   }
-  function page(after, first){
-    api("/v1/tasks" + (after ? "?after=" + encodeURIComponent(after) : "")).then(function(data){
-      var list = $("list"), old = $("more"); if (old) old.remove();
-      if (first) list.textContent = "";
-      var tasks = data.tasks || [];
-      if (first && !tasks.length) list.appendChild(el("p", "empty", "No tasks for this identity yet."));
-      tasks.forEach(function(t){
-        var b = el("button", "task"); b.type = "button";
-        var top = el("div", "id", t.id); top.appendChild(chip(t.status)); b.appendChild(top);
-        b.appendChild(el("div", "goal", t.goal));
-        b.addEventListener("click", function(){ showTask(t.id, b); });
-        list.appendChild(b);
-      });
-      $("ledger").hidden = false; $("forget").disabled = false;
-      if (data.next_after) {
-        var more = el("button", "ghost", "Load more tasks"); more.type = "button"; more.id = "more";
-        more.addEventListener("click", function(){ more.disabled = true; page(data.next_after, false); });
-        list.appendChild(more);
-      }
-      if (first && tasks.length) showTask(tasks[0].id, list.querySelector(".task"));
-    }).catch(function(err){
-      if (ignorable(err)) return;
-      $("msg").textContent = err.message;
-      if (first) $("ledger").hidden = true; else if ($("more")) $("more").disabled = false;
-    });
+  function both(a, b){ return el("div.tools", null, a, b); }
+  function problems(){
+    var out = [];
+    (items("services") || []).forEach(function(s){ if (s.state === "down" || s.state === "slow") out.push([s.state === "down" ? "bad" : "warn", s.name, s.detail, both(helpWith(s), link(s.url, "Open", ".btn"))]); });
+    (items("workflows") || []).forEach(function(w){ if (w.state === "down") out.push(["bad", w.name, w.detail + " " + ago(w.at), both(helpWith(w, w.at), link(w.run_url || w.url, "See why", ".btn"))]); });
+    openTasks().forEach(function(t){ var i = taskInfo(t.status); if (i[0] === "bad") out.push(["bad", t.goal, "Task: " + i[1].toLowerCase(), el("button", {type: "button", on: function(){ pick(t.id); location.hash = "tasks"; }}, "Open")]); });
+    return out;
   }
+  function openTasks(){ return ((data.tasks || {}).tasks || []).filter(function(t){ return t.status !== "qa_passed" && t.status !== "cancelled"; }); }
+  function figures(list){ var d = el("dl.figs"); list.forEach(function(x){ d.appendChild(el("div", null, el("dt", null, x[0]), el("dd", null, x[1]))); }); return d; }
+  function panel(title, note){ var p = el("section.panel", null, el("header", null, el("h2", null, title), note ? el("span", null, note) : null)); p.body = el("div"); p.appendChild(p.body); return p; }
 
-  $("auth").addEventListener("submit", function(ev){
-    ev.preventDefault();
-    token = $("token").value.trim(); $("token").value = "";
-    newSession(); clearLedger();
-    if (!token) { $("msg").textContent = "Paste a gateway token first."; return; }
-    $("forget").disabled = false;   // can be forgotten while the first request is in flight
-    load();
-  });
-  $("forget").addEventListener("click", function(){
-    token = ""; newSession(); clearLedger();
-    $("msg").textContent = "Token forgotten.";
-  });
-  function clearLedger(){
-    $("ledger").hidden = true; $("list").textContent = ""; $("detail").textContent = "";
-    $("forget").disabled = true;
+  function overview(box){
+    var sv = items("services"), bad = problems(), down = bad.filter(function(b){ return b[0] === "bad"; }).length;
+    var missing = ["services", "workflows", "tasks"].filter(function(k){ return fail[k]; }).length;
+    var b = !sv && !fail.services ? ["", "Checking the systems…", "This takes a few seconds."] :
+      bad.length ? [down ? "bad" : "warn", bad.length === 1 ? "One thing needs attention" : bad.length + " things need attention", "Listed below, with a link to each."] :
+      missing ? ["warn", "Some checks could not be made", "See the sections below."] : ["ok", "Everything is working", "All systems answered and no task is stuck."];
+    box.appendChild(el("div.banner" + (b[0] ? "." + b[0] : ""), {role: "status"}, el("i"), el("div", null, el("b", null, b[1]), b[2])));
+    var m = data.monitor && data.monitor.configured && !data.monitor.error && !fail.monitor ? data.monitor : null, none = "–";
+    var f = [["Systems working", sv ? sv.filter(function(s){ return s.state === "ok"; }).length + " of " + sv.length : none], ["Open tasks", data.tasks && !fail.tasks ? openTasks().length + (data.tasks.next_after ? "+" : "") : none]];
+    if (me.role === "operator") f.push(["AI requests, 24 h", m ? short(m.traces) + (m.truncated ? "+" : "") : none], ["AI errors, 24 h", m ? (m.error_rate * 100).toFixed(1) + "%" : none]);
+    box.appendChild(figures(f));
+    var cols = el("div.cols"), left = panel("Needs attention"), right = panel("Systems", data.services ? "Checked " + ago(data.services.checked_at) : "");
+    bad.forEach(function(x){ left.body.appendChild(el("div.row", null, el("div", null, el("b", null, x[1]), el("small", null, x[2])), tag([x[0], x[0] === "bad" ? "Problem" : "Watch"]), x[3])); });
+    if (!bad.length) left.body.appendChild(sv ? el("p.empty", null, missing ? "Nothing found in the checks that were made." : "Nothing. All good.") : wait("services"));
+    if (sv) sv.forEach(function(s){ right.body.appendChild(serviceRow(s)); }); else right.body.appendChild(wait("services"));
+    cols.appendChild(left); cols.appendChild(right); box.appendChild(cols);
   }
-  newSession();
-})();
-</script>
-</body>
-</html>
-"""
-
-
-MONITOR = r"""<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Matrix OS · Monitor</title>
-<style>
-:root{--g:#00ff41;--g2:#00c830;--g3:#0a5f1f;--bg:#000;--panel:rgba(0,12,4,.78);--line:rgba(0,255,65,.22);--txt:#b6ffc6;--dim:#3f9b57;--red:#ff3b3b;--amber:#ffbf00;
-  --mono:"Courier New",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-*{box-sizing:border-box}[hidden]{display:none!important}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font-family:var(--mono)}
-canvas#rain{position:fixed;inset:0;width:100%;height:100%;z-index:0;opacity:.55}
-.scan{position:fixed;inset:0;z-index:1;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.25) 0 1px,transparent 1px 3px)}
-.vignette{position:fixed;inset:0;z-index:1;pointer-events:none;background:radial-gradient(ellipse at center,transparent 45%,rgba(0,0,0,.85) 100%)}
-.wrap{position:relative;z-index:2;max-width:1180px;margin:0 auto;padding:26px 20px 60px}
-header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
-.title{font-size:22px;letter-spacing:6px;color:var(--g);text-shadow:0 0 8px rgba(0,255,65,.8),0 0 22px rgba(0,255,65,.35)}
-.title small{display:block;font-size:11px;letter-spacing:3px;color:var(--dim);text-shadow:none;margin-top:4px}
-nav a{color:var(--dim);text-decoration:none;font-size:12px;letter-spacing:2px;margin-left:14px}nav a:hover{color:var(--g)}
-.wake{margin:30px 0 10px;font-size:15px;color:var(--g);min-height:1.4em;text-shadow:0 0 6px rgba(0,255,65,.6)}
-.cursor{display:inline-block;width:.6em;background:var(--g);animation:blink 1s steps(1) infinite;margin-left:2px}
-@keyframes blink{50%{opacity:0}}
-.panel{background:var(--panel);border:1px solid var(--line);box-shadow:0 0 0 1px rgba(0,255,65,.04) inset,0 0 30px rgba(0,255,65,.06);backdrop-filter:blur(2px)}
-.auth{display:flex;gap:10px;flex-wrap:wrap;padding:14px}
-input{flex:1;min-width:220px;background:#000;border:1px solid var(--line);color:var(--g);font:14px var(--mono);padding:11px 12px;outline:none;caret-color:var(--g)}
-input:focus{border-color:var(--g);box-shadow:0 0 10px rgba(0,255,65,.35)}
-button{background:transparent;border:1px solid var(--g);color:var(--g);font:700 13px var(--mono);letter-spacing:2px;padding:11px 16px;cursor:pointer;text-transform:uppercase}
-button:hover{background:rgba(0,255,65,.12);box-shadow:0 0 12px rgba(0,255,65,.4)}
-button.ghost{border-color:var(--line);color:var(--dim)}
-.hint{font-size:11px;color:var(--dim);padding:0 14px 12px}
-.msg{color:var(--amber);font-size:13px;padding:0 14px 12px}
-.grid{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;margin-top:16px}
-.m{padding:14px}
-.m .k{font-size:10px;letter-spacing:3px;color:var(--dim)}
-.m .v{font-size:30px;color:var(--g);margin-top:8px;text-shadow:0 0 10px rgba(0,255,65,.55)}
-.m .s{font-size:11px;color:var(--dim);margin-top:4px}
-.m.bad .v{color:var(--red);text-shadow:0 0 10px rgba(255,59,59,.5)}
-.two{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:12px;margin-top:12px}
-.h{font-size:11px;letter-spacing:3px;color:var(--dim);padding:12px 14px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between}
-.h a{color:var(--g);text-decoration:none}
-table{width:100%;border-collapse:collapse;font-size:12.5px}
-td{padding:8px 14px;border-bottom:1px solid rgba(0,255,65,.08);vertical-align:top}
-tr:hover td{background:rgba(0,255,65,.05)}
-td.n{color:var(--txt);word-break:break-word}td.t{color:var(--dim);white-space:nowrap}td.r{text-align:right;white-space:nowrap}
-td a{color:var(--g);text-decoration:none}
-.err{color:var(--red)}.ok{color:var(--g)}
-.bar{height:6px;background:rgba(0,255,65,.12);margin-top:6px}.bar i{display:block;height:100%;background:var(--g);box-shadow:0 0 8px var(--g)}
-.mods{padding:10px 14px}.mods div{margin-bottom:12px;font-size:12px}
-.empty{padding:16px 14px;color:var(--dim);font-size:12px}
-footer{margin-top:26px;font-size:11px;color:var(--dim);letter-spacing:1px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
-@media (max-width:980px){.grid{grid-template-columns:repeat(3,1fr)}.two{grid-template-columns:1fr}}
-@media (max-width:560px){.grid{grid-template-columns:repeat(2,1fr)}.m .v{font-size:24px}}
-@media (prefers-reduced-motion:reduce){canvas#rain{display:none}.cursor{animation:none}}
-</style>
-</head>
-<body>
-<canvas id="rain" aria-hidden="true"></canvas><div class="scan" aria-hidden="true"></div><div class="vignette" aria-hidden="true"></div>
-<div class="wrap">
-  <header>
-    <div class="title">MATRIX&nbsp;OS · MONITOR<small>LANGFUSE TRACES · LAST 24 HOURS</small></div>
-    <nav><a href="/">← BRAIN</a><a href="/api/health">HEALTH</a></nav>
-  </header>
-  <div class="wake" id="wake" aria-live="polite"></div>
-  <div class="panel" id="gate">
-    <form class="auth" id="auth" autocomplete="off">
-      <input type="password" id="token" placeholder="gateway token" aria-label="Gateway token" spellcheck="false">
-      <button type="submit">Jack in</button>
-      <button type="button" class="ghost" id="out" hidden>Unplug</button>
-    </form>
-    <div class="hint">The token stays in this page's memory only and is sent only to this Space (X-Matrix-Token).</div>
-    <div class="msg" id="msg" role="alert"></div>
-  </div>
-  <div id="board" hidden>
-    <div class="grid">
-      <div class="m panel"><div class="k">TRACES</div><div class="v" id="v-traces">–</div><div class="s">requests traced</div></div>
-      <div class="m panel"><div class="k">MODEL CALLS</div><div class="v" id="v-gen">–</div><div class="s">generations</div></div>
-      <div class="m panel" id="c-err"><div class="k">ERRORS</div><div class="v" id="v-err">–</div><div class="s" id="v-rate">error rate</div></div>
-      <div class="m panel"><div class="k">P50 LATENCY</div><div class="v" id="v-p50">–</div><div class="s" id="s-p50">model calls</div></div>
-      <div class="m panel"><div class="k">P95 LATENCY</div><div class="v" id="v-p95">–</div><div class="s" id="s-p95">model calls</div></div>
-      <div class="m panel"><div class="k">TOKENS · COST</div><div class="v" id="v-tok">–</div><div class="s" id="v-cost">usd</div></div>
-    </div>
-    <div class="two">
-      <div class="panel"><div class="h"><span>TRACE STREAM</span><a id="lf" href="#" target="_blank" rel="noopener noreferrer">OPEN LANGFUSE ↗</a></div>
-        <table><tbody id="rows"></tbody></table></div>
-      <div class="panel"><div class="h"><span>MODELS</span><span id="gen-at"></span></div><div class="mods" id="mods"></div></div>
-    </div>
-  </div>
-  <footer><span>THERE IS NO SPOON · ONLY TRACES</span><span>operational fields only · refreshes every 30 s</span></footer>
-</div>
-<script>
-(function(){
-  "use strict";
-  var $=function(id){return document.getElementById(id)}, token="", timer=null;
-  function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=String(text);return e}
-
-  // Digital rain
-  var c=$("rain"), x=c.getContext("2d"), cols=[], fs=16;
-  var glyphs="アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン0123456789ABCDEF:.=*+-<>";
-  function size(){c.width=innerWidth;c.height=innerHeight;cols=Array(Math.ceil(c.width/fs)).fill(0).map(function(){return Math.random()*c.height/fs})}
-  size(); addEventListener("resize", size);
-  var reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
-  function frame(){
-    x.fillStyle="rgba(0,0,0,0.08)"; x.fillRect(0,0,c.width,c.height); x.font=fs+"px monospace";
-    for(var i=0;i<cols.length;i++){
-      var ch=glyphs[Math.floor(Math.random()*glyphs.length)], y=cols[i]*fs;
-      x.fillStyle=Math.random()>.975?"#d6ffe0":"#00ff41"; x.fillText(ch,i*fs,y);
-      if(y>c.height&&Math.random()>.975)cols[i]=0; cols[i]+=1;
+  function systems(box){
+    var a = panel("Services", data.services ? "Checked " + ago(data.services.checked_at) : ""), b = panel("Automation", "Runs on GitHub");
+    var sv = items("services"), wf = items("workflows");
+    if (sv) sv.forEach(function(s){ var r = serviceRow(s); r.style.gridTemplateColumns = ""; r.removeChild(r.children[1]); r.firstChild.lastChild.textContent = s.about + (s.ms == null ? "" : " · answered in " + dur(s.ms)); r.appendChild(link(s.url, "Open", ".btn")); a.body.appendChild(r); }); else a.body.appendChild(wait("services"));
+    if (wf) wf.forEach(function(w){ b.body.appendChild(el("div.row", null, el("div", null, el("b", null, w.name), el("small", null, w.about + (w.at ? " · " + ago(w.at) : w.state === "unknown" ? " · " + w.detail : ""))), w.run_url ? el("a.tag" + (STATE[w.state][0] ? "." + STATE[w.state][0] : ""), {href: w.run_url, target: "_blank", rel: "noopener noreferrer", style: "text-decoration:none"}, RUN[w.state]) : tag([STATE[w.state][0], RUN[w.state]]), link(w.url, "Run on GitHub", ".btn"))); }); else b.body.appendChild(wait("workflows"));
+    box.appendChild(a); box.appendChild(b);
+    box.appendChild(el("p.help", null, "“Run on GitHub” opens the page with the Run workflow button. GitHub asks for your own login."));
+  }
+  function tasks(box){
+    var all = (data.tasks || {}).tasks, F = {open: "Open", done: "Done", all: "All"}, bar = el("div.filters", {role: "group", "aria-label": "Show"});
+    Object.keys(F).forEach(function(k){ bar.appendChild(el("button", {type: "button", "aria-pressed": String(filter === k), on: function(){ filter = k; draw(); }}, F[k])); });
+    box.appendChild(bar);
+    var cols = el("div.cols"), list = el("section.panel", {id: "list"}); box.appendChild(cols); cols.style.gridTemplateColumns = "";
+    if (fail.tasks || !all) list.appendChild(wait("tasks"));
+    else {
+      var open = openTasks(), show = filter === "all" ? all : filter === "open" ? open : all.filter(function(t){ return open.indexOf(t) < 0; });
+      if (!show.length) list.appendChild(el("p.empty", null, filter === "open" ? "No open tasks." : "No tasks here yet."));
+      show.forEach(function(t){ list.appendChild(el("button.task", {type: "button", "aria-current": picked === t.id, on: function(){ pick(t.id); draw(); }}, el("b", null, t.goal), el("div", null, el("span", null, t.target), tag(taskInfo(t.status))))); });
+      if (data.tasks.next_after) list.appendChild(el("p.empty", null, "Showing the first 100 tasks."));
     }
+    cols.appendChild(list); cols.appendChild(detailBox); drawDetail();
   }
-  if(!reduce)setInterval(frame,50);
-
-  // Wake-up line
-  function type(text){var w=$("wake");w.textContent="";var i=0;var cur=el("span","cursor","\u00a0");
-    (function t(){w.textContent=text.slice(0,i);w.appendChild(cur);if(i++<text.length)setTimeout(t,reduce?0:35)})()}
-  type("Wake up, developer… the traces have you.");
-
-  function ms(v){return v==null?"–":(v>=1000?(v/1000).toFixed(1)+"s":v+"ms")}
-  function render(d){
-    $("out").hidden=false;
-    if(!d.configured){$("board").hidden=true;$("msg").textContent="Langfuse is not configured on this Space (LANGFUSE_PUBLIC_KEY / SECRET_KEY).";return}
-    if(d.error){$("board").hidden=true;$("msg").textContent="Langfuse: "+d.error;return}
-    $("msg").textContent=d.truncated?"Partial view: more than 2,000 observations in 24 h; totals cover the newest 2,000.":""; $("board").hidden=false;
-    $("v-traces").textContent=d.traces; $("v-gen").textContent=d.generations;
-    $("v-err").textContent=d.errors; $("v-rate").textContent=(d.error_rate*100).toFixed(1)+"% of observations";
-    $("c-err").className="m panel"+(d.errors?" bad":"");
-    $("v-p50").textContent=ms(d.latency_ms.p50); $("v-p95").textContent=ms(d.latency_ms.p95);
-    $("s-p50").textContent=$("s-p95").textContent=d.latency_ms.basis||"model calls";
-    $("v-tok").textContent=d.tokens>=1000?(d.tokens/1000).toFixed(1)+"k":d.tokens; $("v-cost").textContent="$"+Number(d.cost_usd).toFixed(4)+" usd";
-    $("lf").href=String(d.langfuse_url||"#").indexOf("https://")===0?d.langfuse_url:"#";
-    $("gen-at").textContent="data "+(d.generated_at||"").slice(11,19)+" UTC";
-    var rows=$("rows"); rows.textContent="";
-    if(!d.recent.length){var tr=el("tr");var td=el("td","empty","No traces in the last 24 hours yet. Send a request to matrix-ai.");td.colSpan=4;tr.appendChild(td);rows.appendChild(tr)}
-    d.recent.forEach(function(t){
-      var tr=el("tr");
-      tr.appendChild(el("td","t",(t.start||"").slice(11,19)));
-      var n=el("td","n"); if(t.url&&String(t.url).indexOf("https://")===0){var a=el("a",null,t.name||t.trace_id);a.href=t.url;a.target="_blank";a.rel="noopener noreferrer";n.appendChild(a)}else n.textContent=t.name||t.trace_id;
-      if(t.models&&t.models.length)n.appendChild(el("div","t",t.models.join(" · ")));
-      tr.appendChild(n);
-      tr.appendChild(el("td","r "+(t.errors?"err":"ok"),t.errors?("✕ "+t.errors):"✓"));
-      tr.appendChild(el("td","r t",ms(t.ms)));
-      rows.appendChild(tr);
+  function pick(id){ picked = id; detail = null; fail.detail = null; form = null; loadDetail(); }
+  function field(id, name, input, help){ input.id = id; return el("div", null, el("label", {for: id}, name), input, help ? el("p.help", null, help) : null); }
+  function drawDetail(){
+    var box = detailBox;
+    if (form && detail && form.dataset.key === detail.id + detail.status && box.contains(form)) return;   // keep what is being typed
+    box.textContent = "";
+    if (!picked) { box.appendChild(el("p.empty", null, "Choose a task to see its history.")); return; }
+    if (!detail) { box.appendChild(el("p.empty", null, fail.detail || "Loading…")); return; }
+    var t = detail, d = el("div.in"), facts = el("dl.facts");
+    d.appendChild(el("div", null, tag(taskInfo(t.status)))); d.appendChild(el("p.goal", null, t.goal));
+    [["Where", t.target], ["Done by", t.engineer], ["Checked by", t.verifier], ["Commit", t.commit_sha && el("code", null, t.commit_sha)], ["Task ID", el("code", null, t.id)]].forEach(function(x){ if (x[1]) { facts.appendChild(el("dt", null, x[0])); facts.appendChild(el("dd", null, x[1])); } });
+    d.appendChild(facts); d.appendChild(el("h2", null, "History"));
+    var ul = el("ul.steps");
+    (t.events || []).forEach(function(e){ var p = e.payload || {}; ul.appendChild(el("li", null, el("b", null, (EVENT[e.kind] || e.kind) + (p.outcome ? ": " + p.outcome : "")), el("small", {title: e.created_at}, e.actor + " · " + ago(e.created_at)), e.kind !== "create" && p.summary ? el("p", null, p.summary) : null)); });
+    d.appendChild(ul); d.appendChild(el("p.help", null, "History is reported by the people named. A passed check is not your approval to merge or deploy."));
+    form = action(t); if (form) d.appendChild(form);
+    box.appendChild(d);
+  }
+  function action(t){
+    var kind = null, title, parts = [], build;
+    if (me.role === "engineer" && me.name === t.engineer && (t.status === "awaiting_implementation" || t.status === "needs_repair")) {
+      kind = "implementation"; title = "Record your work";
+      var c = el("input", {required: true, pattern: "[0-9a-f]{40}", maxlength: 40, spellcheck: "false"}); parts.push(field("commit", "Commit", c, "The full 40-character commit ID."));
+      build = function(b){ b.commit = c.value.trim(); };
+    } else if (me.role === "verifier" && me.name === t.verifier && t.status === "awaiting_qa") {
+      kind = "verification"; title = "Record your check";
+      var o = el("select", {required: true}, el("option", {value: ""}, "Choose…"), el("option", {value: "PASS"}, "Passed"), el("option", {value: "FAIL"}, "Failed"), el("option", {value: "BLOCKED"}, "Could not be checked")); parts.push(field("outcome", "Result", o));
+      build = function(b){ b.outcome = o.value; b.commit = t.commit_sha; b.implementation_event = t.implementation_event; };
+    } else if (me.role === "operator" && me.name === t.owner && t.status !== "qa_passed" && t.status !== "cancelled") { kind = "cancel"; title = "Cancel this task"; build = function(){}; }
+    if (!kind) return null;
+    var s = el("textarea", {required: true, maxlength: 8000}), msg = el("p.error", {role: "alert"}), go = el("button" + (kind === "cancel" ? ".danger" : ".primary"), {type: "submit"}, kind === "cancel" ? "Cancel task" : "Save");
+    parts.push(field("summary", kind === "cancel" ? "Why?" : "What was done and seen", s));
+    var f = el("form.act", {autocomplete: "off"}); f.dataset.key = t.id + t.status; if (kind === "cancel") { var det = el("details", null, el("summary", {style: "cursor:pointer"}, title)), inner = el("div.act", {style: "border:0"}); parts.concat([msg, el("div", null, go)]).forEach(function(x){ inner.appendChild(x); }); det.appendChild(inner); f.appendChild(det); }
+    else { f.appendChild(el("h2", null, title)); parts.concat([msg, el("div", null, go)]).forEach(function(x){ f.appendChild(x); }); }
+    var send = once();
+    f.addEventListener("submit", function(ev){
+      ev.preventDefault(); var body = {summary: s.value.trim()}; build(body);
+      if (!body.summary) { msg.textContent = "Please write a short summary."; return; }
+      go.disabled = true; msg.textContent = "";
+      api("/v1/tasks/" + encodeURIComponent(t.id) + "/" + kind, send(body)).then(function(){ form = null; if (picked === t.id) { detail = null; drawDetail(); } refresh(); }, function(e){ if (e.stale) return; go.disabled = false; msg.textContent = e.message; });
     });
-    var mods=$("mods"); mods.textContent="";
-    if(!d.models.length)mods.appendChild(el("div","empty","No model calls yet."));
-    var max=Math.max.apply(null,d.models.map(function(m){return m.calls}).concat([1]));
-    d.models.forEach(function(m){var div=el("div");div.appendChild(el("span",null,m.model+" · "+m.calls));var b=el("div","bar");var i=el("i");i.style.width=(100*m.calls/max)+"%";b.appendChild(i);div.appendChild(b);mods.appendChild(div)});
+    return f;
   }
-  // Generation guard: unplugging or a new token aborts in-flight requests,
-  // and a late response from an older generation is never rendered.
-  // One request at a time: a slow answer can't land after a newer rejection.
-  var gen=0, ctl=null, busy=false;
-  function reset(){gen++;busy=false;if(ctl)ctl.abort();ctl=new AbortController();clearInterval(timer);$("board").hidden=true;$("out").hidden=true;$("rows").textContent="";$("mods").textContent=""}
-  function load(){
-    if(busy)return;
-    busy=true;
-    var g=gen, mine=ctl;
-    var limit=setTimeout(function(){if(g===gen){mine.abort();ctl=new AbortController();$("msg").textContent="Monitor is not answering; retrying."}},60000);
-    fetch("/api/monitor",{headers:{"X-Matrix-Token":token},cache:"no-store",signal:ctl.signal}).then(function(r){
-      if(g!==gen)return null;
-      if(r.status===401||r.status===403){clearInterval(timer);timer=null}   // no point polling a rejected token
-      if(r.status===401)throw new Error("Token not accepted.");
-      if(r.status===403)throw new Error("The monitor is for operator tokens only.");
-      if(!r.ok)throw new Error("Monitor unavailable ("+r.status+").");
-      return r.json()}).then(function(d){if(d&&g===gen)render(d)}).catch(function(e){if(g!==gen||e.name==="AbortError")return;$("msg").textContent=e.message;$("board").hidden=true}).then(function(){clearTimeout(limit);if(g===gen)busy=false});
+  // The same content keeps its event ID, so sending it again after a lost answer cannot record it twice.
+  function once(prefix){ var last = "", id = ""; return function(body){ var k = JSON.stringify(body); if (k !== last) { last = k; id = (prefix || "ui") + "-" + uid(); } return Object.assign({event_id: id}, body); }; }
+  function uid(){ var a = new Uint8Array(8); crypto.getRandomValues(a); return Array.prototype.map.call(a, function(b){ return ("0" + b.toString(16)).slice(-2); }).join(""); }
+
+  function activity(box){
+    var d = data.monitor;
+    if (me.role !== "operator") { box.appendChild(el("div.panel", null, el("p.empty", null, "Only the operator can see AI activity."))); return; }
+    if (!d || fail.monitor) { box.appendChild(el("div.panel", null, wait("monitor"))); return; }
+    if (!d.configured || d.error) { box.appendChild(el("div.panel", null, el("p.empty", null, d.configured ? "Langfuse can't be read: " + d.error + "." : "Langfuse is not connected. Add LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY to this Space."))); return; }
+    if (d.truncated) box.appendChild(el("p.help", null, "Only the newest 2,000 records are counted."));
+    box.appendChild(figures([["Requests", short(d.traces)], ["Errors", (d.error_rate * 100).toFixed(1) + "%"], ["Typical answer time", dur(d.latency_ms.p50)], ["Cost", "$" + Number(d.cost_usd).toFixed(2)]]));
+    var cols = el("div.cols"), a = panel("Latest requests", "Updated " + ago(d.generated_at)), m = panel("Models used", short(d.tokens) + " tokens");
+    if (!d.recent.length) a.body.appendChild(el("p.empty", null, "No requests in the last 24 hours."));
+    d.recent.forEach(function(t){ var name = link(t.url, t.name || t.trace_id) || (t.name || t.trace_id); a.body.appendChild(el("div.row", null, el("div", null, el("b", null, name), el("small", null, [ago(t.start), (t.models || []).join(", ")].filter(Boolean).join(" · "))), el("div.num", null, dur(t.ms)), tag(t.errors ? ["bad", t.errors === 1 ? "1 error" : t.errors + " errors"] : ["ok", "OK"]))); });
+    if (!d.models.length) m.body.appendChild(el("p.empty", null, "No model calls yet."));
+    else { var top = Math.max.apply(null, d.models.map(function(x){ return x.calls; })), l = el("div.list"); d.models.forEach(function(x){ var i = el("i"); i.style.width = 100 * x.calls / top + "%"; l.appendChild(el("div", null, el("div", {style: "display:flex;justify-content:space-between;gap:12px"}, el("span", {style: "overflow-wrap:anywhere"}, x.model), el("span", null, x.calls)), el("div.bar", null, i))); }); m.body.appendChild(l); }
+    cols.appendChild(a); cols.appendChild(m); box.appendChild(cols);
+    var lf = link(d.langfuse_url, "Open Langfuse", ".btn"); if (lf) box.appendChild(el("div", null, lf));
   }
-  $("auth").addEventListener("submit",function(ev){ev.preventDefault();token=$("token").value.trim();$("token").value="";reset();
-    if(!token){$("msg").textContent="Enter a gateway token.";return}
-    $("out").hidden=false;   // can unplug while the first request is pending or failed
-    type("Follow the white rabbit…"); load(); timer=setInterval(load,30000)});
-  $("out").addEventListener("click",function(){token="";reset();$("msg").textContent="Unplugged.";type("Wake up, developer… the traces have you.")});
-  reset();
+  function access(box){
+    var CAN = {operator: "Create and cancel tasks, and see everything.", engineer: "Record finished work on the tasks assigned to you.", verifier: "Record check results on the tasks assigned to you."};
+    var a = panel("You"), f = el("dl.facts", {style: "padding:18px"}); [["Name", me.name], ["Role", me.role], ["You can", CAN[me.role]]].forEach(function(x){ f.appendChild(el("dt", null, x[0])); f.appendChild(el("dd", null, x[1])); }); a.body.appendChild(f); box.appendChild(a);
+    if (me.people) { var p = panel("People"), any = false; ["engineer", "verifier"].forEach(function(r){ me.people[r].forEach(function(n){ any = true; p.body.appendChild(el("div.row", null, el("b", null, n), el("span", {style: "color:var(--muted)"}, r === "engineer" ? "Does the work" : "Checks the work"))); }); }); if (!any) p.body.appendChild(el("p.empty", null, "Nobody else has access yet.")); box.appendChild(p); }
+    var s = panel("How it is protected"), u = el("ul.list"); [["The terminal needs your key", "Each connection uses your key file or password, which is never saved. The access token alone opens no server."], ["Deployments run on GitHub", "Deployments and imports start there, with your own login."], ["Work and checks are separate", "The person who does a task can't approve it."], ["The history can't be edited", "Every step is added with its author, time and exact commit."], ["Your token is not saved", "Closing or reloading this page signs you out."]].forEach(function(x){ u.appendChild(el("li", null, el("b", null, x[0]), x[1])); }); s.body.appendChild(u); box.appendChild(s);
+    box.appendChild(el("p.help", null, "To add people or change tokens, edit MATRIX_BRAIN_IDENTITIES in this Space's settings."));
+  }
+
+  // Third-party files are loaded from this server when first needed.
+  var loaded = {};
+  function need(file){
+    return loaded[file] || (loaded[file] = new Promise(function(done, no){
+      var css = /css$/.test(file), e = el(css ? "link" : "script", css ? {rel: "stylesheet", href: "/static/" + file} : {src: "/static/" + file});
+      e.onload = done; e.onerror = function(){ loaded[file] = null; no(new Error("A part of this page could not be loaded. Refresh it.")); }; document.head.appendChild(e);
+    }));
+  }
+
+  // terminal
+  var termBox = el("div.stack"), servers = null, keys = {}, live = null, adding = null, target = null;
+  function terminal(box){
+    box.appendChild(termBox);
+    if (!me.terminal) { termBox.textContent = ""; termBox.appendChild(el("div.panel", null, el("p.empty", null, "Only the operator can use the terminal."))); return; }
+    if (live) { live.fit.fit(); live.term.focus(); } else { drawServers(); loadServers(); }
+  }
+  function loadServers(){ api("/api/terminal/servers").then(function(d){ servers = d.servers; if (!live) drawServers(); }, function(e){ if (!e.stale && !live) drawServers(e.message); }); }
+  function drawServers(note){
+    termBox.textContent = ""; var p = panel("Servers"); p.firstChild.appendChild(el("button", {type: "button", on: function(){ adding = null; $("srv1").hidden = false; $("srv2").hidden = true; $("ssave").textContent = "Continue"; $("smsg").textContent = ""; $("srv").showModal(); }}, "Add a server"));
+    if (note || !servers) p.body.appendChild(el("p.empty", null, note || "Loading…"));
+    else if (!servers.length) p.body.appendChild(el("p.empty", null, "No servers yet. Add one to connect to it."));
+    (servers || []).forEach(function(s){
+      p.body.appendChild(el("div.row", null, el("div", null, el("b", null, s.name), el("small", null, s.username + "@" + s.host + (s.port === 22 ? "" : ":" + s.port) + (s.last_used_at ? " · used " + ago(s.last_used_at) : ""))),
+        el("button.quiet", {type: "button", "aria-label": "Remove " + s.name, on: function(){ if (confirm("Remove " + s.name + " from this list? The server itself is not touched.")) api("/api/terminal/servers/" + s.id + "/remove", {}).then(loadServers, function(e){ if (!e.stale) drawServers(e.message); }); }}, "Remove"),
+        el("button.primary", {type: "button", on: function(){ connect(s); }}, "Connect")));
+    });
+    termBox.appendChild(p);
+  }
+  function connect(s){
+    target = s; $("nmsg").textContent = "";
+    if (keys[s.id]) { $("connt").textContent = "Connecting to " + s.name + "…"; $("conn").showModal(); return start(keys[s.id]); }
+    $("signin").reset(); $("connt").textContent = "Connect to " + s.name; $("conn").showModal();
+  }
+  function start(cred){
+    var s = target; $("cgo").disabled = true; $("nmsg").textContent = "";
+    Promise.all([need("xterm.js"), need("addon-fit.js"), need("xterm.css")]).then(function(){
+      return api("/api/terminal/open", {server: s.id, key: cred.key, password: cred.password, passphrase: cred.passphrase, cols: 80, rows: 24});
+    }).then(function(d){ keys[s.id] = cred; $("cgo").disabled = false; $("signin").reset(); $("conn").close(); show(s, d.id); },
+      function(e){ if (e.stale) return; delete keys[s.id]; $("cgo").disabled = false; $("connt").textContent = "Connect to " + s.name; $("nmsg").textContent = e.message; });
+  }
+  function show(s, id){
+    var screen = el("div.screen"), state = el("span.tag.ok", null, "Connected"), off = el("button", {type: "button", on: function(){ if (live && live.id) stopTerminal(); else { stopTerminal(); drawServers(); loadServers(); } }}, "Disconnect");
+    termBox.textContent = "";
+    termBox.appendChild(el("section.live", null, el("header", null, el("div.tools", null, el("b", null, s.name), state),
+      el("div.tools", null, el("button", {type: "button", on: askSelection}, "Ask the chat"), off)), screen));
+    var t = new Terminal({cursorBlink: true, fontSize: 14, scrollback: 5000, fontFamily: "ui-monospace,SFMono-Regular,Menlo,Consolas,monospace", theme: {background: "#0b0f0e", foreground: "#dce6e1", cursor: "#3ddc84", selectionBackground: "#2c5a43"}}), fit = new FitAddon.FitAddon();
+    t.loadAddon(fit); t.open(screen);
+    var me_ = live = {id: id, term: t, fit: fit, queue: "", sending: false, position: 0, state: state, off: off};
+    t.onData(function(x){ type(me_, x); });
+    t.onResize(function(z){ clearTimeout(me_.wait); me_.wait = setTimeout(function(){ if (me_.id) api("/api/terminal/" + me_.id + "/resize", {cols: z.cols, rows: z.rows}).catch(function(){}); }, 150); });
+    me_.watch = new ResizeObserver(function(){ if (screen.offsetWidth) fit.fit(); }); me_.watch.observe(screen);
+    fit.fit(); t.focus(); listen(me_, 0);
+  }
+  function type(x, text){
+    x.queue += text; if (x.sending || !x.id) return; x.sending = true;
+    (function next(){
+      if (!x.queue || !x.id) { x.sending = false; return; }
+      var n = Math.min(x.queue.length, 4000), c = x.queue.charCodeAt(n - 1); if (c >= 0xD800 && c < 0xDC00 && n > 1) n--;
+      var part = x.queue.slice(0, n); x.queue = x.queue.slice(n);
+      api("/api/terminal/" + x.id + "/input", {data: part}).then(next, function(e){ x.sending = false; if (!e.stale) ended(x, e.message); });
+    })();
+  }
+  function listen(x, failures){
+    var g = gen; if (!x.id) return;
+    fetch("/api/terminal/" + x.id + "/stream?after=" + x.position, {headers: {"X-Matrix-Token": token}, cache: "no-store", signal: ctl.signal}).then(function(r){
+      if (!r.ok) throw {done: r.status === 410 || r.status === 401};
+      x.position = Number(r.headers.get("X-Position")); var reader = r.body.getReader();
+      return (function pump(){ return reader.read().then(function(c){ if (c.done || g !== gen) return; failures = 0; x.position += c.value.length; x.term.write(c.value); return pump(); }); })();
+    }).then(function(){ if (g === gen) listen(x, 0); }, function(e){
+      if (g !== gen || !x.id) return;
+      if (e.done || failures > 6) ended(x, e.done ? "The connection has ended." : "The connection to Matrix OS was lost."); else setTimeout(function(){ listen(x, failures + 1); }, 1000);
+    });
+  }
+  function ended(x, text){ if (!x.id) return; x.id = ""; x.state.className = "tag"; x.state.textContent = "Ended"; x.off.textContent = "Back to servers"; x.term.write("\r\n\r\n" + text + "\r\n"); x.term.options.disableStdin = true; }
+  function stopTerminal(){
+    var x = live; if (!x) return; live = null; x.watch.disconnect(); clearTimeout(x.wait);
+    if (x.id && token) fetch("/api/terminal/" + x.id + "/close", {method: "POST", headers: {"X-Matrix-Token": token, "Content-Type": "application/json"}, body: "{}", keepalive: true}).catch(function(){});
+    x.id = ""; x.term.dispose(); if (me && view === "terminal") { drawServers(); loadServers(); } else termBox.textContent = "";
+  }
+  function askSelection(){
+    var s = live ? live.term.getSelection().trim() : "";
+    if (!s) { alert("Select some text in the terminal first."); return; }
+    draft = "Explain this output from my server:\n\n" + s.slice(0, 2500); location.hash = "chat";
+  }
+  $("signin").addEventListener("submit", function(ev){
+    ev.preventDefault(); var f = $("ckey").files[0], pw = $("cpass").value;
+    if (!f && !pw) { $("nmsg").textContent = "Choose your key file."; return; }
+    if (f && f.size > 16000) { $("nmsg").textContent = "That file is too large to be a private key."; return; }
+    (f ? f.text() : Promise.resolve("")).then(function(k){ start({key: k, password: pw, passphrase: $("cphrase").value}); });
+  });
+  $("addserver").addEventListener("submit", function(ev){
+    ev.preventDefault(); var b = {host: $("shost").value.trim(), port: Number($("sport").value)}, go = $("ssave"); go.disabled = true; $("smsg").textContent = "";
+    var bad = function(e){ if (e.stale) return; go.disabled = false; $("smsg").textContent = e.message; };
+    if (!adding) { go.textContent = "Checking…"; api("/api/terminal/identify", b).then(function(d){ adding = d.fingerprint; go.disabled = false; go.textContent = "Save server"; $("sfp").textContent = d.fingerprint; $("srv1").hidden = true; $("srv2").hidden = false; }, function(e){ go.textContent = "Continue"; bad(e); }); return; }
+    b.name = $("sname").value.trim(); b.username = $("suser").value.trim(); b.fingerprint = adding;
+    api("/api/terminal/servers", b).then(function(){ go.disabled = false; $("srv").close(); $("addserver").reset(); loadServers(); }, bad);
+  });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-close]"), function(b){ b.addEventListener("click", function(){ b.closest("dialog").close(); $("cpass").value = $("cphrase").value = ""; }); });
+
+  // knowledge
+  var knowBox = el("div.stack"), know = null, knowTimer = 0, KIND = {github: "GitHub", website: "Website", page: "Page"};
+  function knowledge(box){ box.appendChild(knowBox); if (me.role !== "operator") { knowBox.textContent = ""; knowBox.appendChild(el("div.panel", null, el("p.empty", null, "Only the operator can manage the knowledge."))); return; } if (!knowBox.firstChild) buildKnow(); loadKnow(); }
+  function buildKnow(){
+    var kind = el("select", {id: "kkind", "aria-label": "Kind of source"}, el("option", {value: "github"}, "GitHub repository"), el("option", {value: "website"}, "Whole website"), el("option", {value: "page"}, "Single page"));
+    var value = el("input", {id: "kvalue", required: true, maxlength: 500, spellcheck: "false", autocapitalize: "none", "aria-label": "Address", placeholder: "owner/name"}), go = el("button.primary", {type: "submit"}, "Add");
+    kind.addEventListener("change", function(){ value.placeholder = {github: "owner/name", website: "www.example.com", page: "www.example.com/guide"}[kind.value]; });
+    var msg = el("p.error", {role: "alert"}), f = el("form", {id: "kadd", style: "padding:16px;display:grid;gap:8px"}, el("div.tools", {style: "flex-wrap:nowrap"}, el("div", {style: "flex:0 1 210px"}, kind), el("div", {style: "flex:1 1 auto"}, value), go), el("p.help", {style: "margin:0"}, "Public content only. A whole website needs a sitemap.xml."), msg);
+    f.addEventListener("submit", function(e){ e.preventDefault(); go.disabled = true; msg.textContent = ""; api("/api/knowledge/sources", {kind: kind.value, value: value.value}).then(function(){ go.disabled = false; value.value = ""; loadKnow(); }, function(x){ if (x.stale) return; go.disabled = false; msg.textContent = x.message; }); });
+    var ask = el("input", {id: "kask", required: true, maxlength: 1000, "aria-label": "Question", placeholder: "How do I install Matrix CLI?"}), out = el("div", {id: "kout"}), sgo = el("button", {type: "submit"}, "Search");
+    var s = el("form", {id: "ksearch", style: "padding:16px"}, el("div.tools", {style: "flex-wrap:nowrap"}, ask, sgo));
+    s.addEventListener("submit", function(e){ e.preventDefault(); sgo.disabled = true; api("/api/knowledge/search", {question: ask.value}).then(function(d){
+      sgo.disabled = false; out.textContent = ""; if (!d.results.length) out.appendChild(el("p.empty", null, "Nothing found."));
+      d.results.forEach(function(r){ out.appendChild(el("div.row", null, el("div", null, link(r.url, r.title), el("small", null, r.text.replace(/\s+/g, " ").slice(0, 260))))); });
+    }, function(x){ if (x.stale) return; sgo.disabled = false; out.textContent = ""; out.appendChild(el("p.empty", null, x.message)); }); });
+    var a = panel("Sources"), b = panel("Try a search"); a.id = "ksources"; b.id = "ktry"; a.appendChild(f); b.body.appendChild(s); b.body.appendChild(out);
+    knowBox.appendChild(el("div", {id: "kstate"})); knowBox.appendChild(a); knowBox.appendChild(b);
+  }
+  function loadKnow(){
+    clearTimeout(knowTimer); if (view !== "knowledge" || !me || document.hidden) { if (me && view === "knowledge") knowTimer = setTimeout(loadKnow, 4000); return; }
+    api("/api/knowledge").then(function(d){ know = d; drawKnow(); if (d.sources.some(function(s){ return s.status === "reading"; })) knowTimer = setTimeout(loadKnow, 4000); }, function(e){ if (!e.stale) { $("kstate").textContent = ""; $("kstate").appendChild(el("div.panel", null, el("p.empty", null, e.message))); } });
+  }
+  function drawKnow(){
+    var st = $("kstate"), on = know.configured; st.textContent = ""; $("ksources").hidden = $("ktry").hidden = !on;
+    if (!on) { var p = panel("Connect your Qdrant cluster"); p.body.appendChild(el("div", {style: "padding:16px"}, know.available ? el("ol", {style: "padding-left:20px;list-style:decimal;display:grid;gap:8px"}, el("li", null, "Open this Space's Settings on Hugging Face, then Variables and secrets."), el("li", null, "Add the variable QDRANT_URL with your cluster's endpoint."), el("li", null, "Add the secret QDRANT_API_KEY with the key Qdrant showed you."), el("li", null, "The Space restarts by itself. Then sign in here again.")) : el("p", null, "This installation does not include the knowledge engine."))); st.appendChild(p); return; }
+    if (know.problem) st.appendChild(el("div.panel", null, el("p.error", {role: "alert", style: "padding:16px;margin:0"}, know.problem)));
+    else st.appendChild(el("p.help", {style: "margin:0"}, know.passages.toLocaleString() + " passages in Qdrant" + (know.meaning === null || !know.passages ? "." : know.meaning ? ", searched by words and by meaning." : ", searched by words. This cluster does not offer search by meaning.")));
+    var l = $("ksources").body; l.textContent = ""; if (!know.sources.length) l.appendChild(el("p.empty", null, "Nothing yet. Add a repository or a website below."));
+    know.sources.forEach(function(s){
+      var act = function(what){ return function(){ if (what === "remove" && !confirm("Remove " + s.value + " and its passages?")) return; api("/api/knowledge/sources/" + s.id + "/" + what, {}).then(loadKnow, function(e){ if (!e.stale) alert(e.message); }); }; }, busy = s.status === "reading";
+      l.appendChild(el("div.row", null, el("div", null, el("b", null, s.value), el("small", null, KIND[s.kind] + (s.synced_at ? " · " + s.documents.toLocaleString() + " documents, " + s.passages.toLocaleString() + " passages · read " + ago(s.synced_at) : "")), s.note ? el("small", null, s.note) : null),
+        el("span.tag" + ({ready: ".ok", failed: ".bad"}[s.status] || ""), null, {ready: "Ready", failed: "Failed", reading: "Reading…", "new": "Not read yet"}[s.status]),
+        el("div.tools", null, el("button.quiet", {type: "button", disabled: busy, on: act("remove")}, "Remove"), el("button", {type: "button", disabled: busy, on: act("read")}, "Read again"))));
+    });
+  }
+
+  // connectors
+  var connBox = el("div.stack");
+  function connectors(box){
+    box.appendChild(connBox); if (!connBox.firstChild) connBox.appendChild(el("p.empty", null, "Checking…"));
+    if (me.role !== "operator") { connBox.textContent = ""; connBox.appendChild(el("div.panel", null, el("p.empty", null, "Only the operator can manage connectors."))); return; }
+    api("/api/connectors").then(drawConn, function(e){ if (!e.stale) { connBox.textContent = ""; connBox.appendChild(el("div.panel", null, el("p.empty", null, e.message))); } });
+  }
+  function steps(){ var o = el("ol", {style: "padding-left:20px;list-style:decimal;display:grid;gap:10px;margin-top:12px"}); Array.prototype.forEach.call(arguments, function(x){ var li = el("li"); (x.pop ? x : [x]).forEach(function(y){ li.appendChild(y.nodeType ? y : document.createTextNode(y)); }); o.appendChild(li); }); return o; }
+  function copyBox(text){
+    var c = el("button", {type: "button", on: function(){ navigator.clipboard.writeText(text).then(function(){ c.textContent = "Copied"; setTimeout(function(){ c.textContent = "Copy"; }, 1500); }, function(){ c.textContent = "Select and copy"; }); }}, "Copy");
+    return el("div.code", null, el("pre", null, el("code", null, text)), el("div.tools", null, c));
+  }
+  function drawConn(d){
+    connBox.textContent = ""; var o = d.ollabridge, a = panel("Answers the chat"), b = panel("Assistants that can work with Matrix OS"), c = panel("Memory and monitoring");
+    var row = function(name, about, t, more){ return el("div.row", {style: "grid-template-columns:minmax(0,1fr) auto"}, el("div", null, el("b", null, name), el("small", null, about)), tag(t), more ? el("details", {style: "grid-column:1/-1;min-width:0"}, el("summary", null, more[0]), more[1]) : null); };
+    a.body.appendChild(row("OllaBridge", o.configured ? "First choice, model “" + o.model + "”. " + o.detail + "." : "One gateway in front of all your AI models.", o.configured ? [o.ok ? "ok" : "bad", o.ok ? "Connected" : "Problem"] : ["", "Not connected"],
+      ["How to connect", steps("In the OllaBridge admin, create a key used only by Matrix OS.", "In this Space's Settings on Hugging Face, open Variables and secrets.", "Add it as a secret, not a variable, with the name OLLABRIDGE_API_KEY. The Space restarts and keeps it.", "Optional: the variable OLLABRIDGE_MODEL chooses another model or alias.")]));
+    a.body.appendChild(row("Matrix AI", o.configured ? "Backup: it answers when OllaBridge can't." : "Answers every message for now.", ["ok", "Ready"]));
+    var hf = d.private_space ? ' --header "Authorization: Bearer YOUR_HUGGING_FACE_TOKEN"' : "";
+    b.body.appendChild(row("Claude Code", "Reads status, tasks and knowledge, and reports finished work.", ["ok", "Available"], ["How to connect", el("div", null, el("p", {style: "margin-top:10px"}, "Inside the matrix-os repository it is already set up. For any other folder, run this once with your own values:"),
+      copyBox("claude mcp add --transport http matrix-os " + d.address + hf + ' --header "X-Matrix-Token: THE_CLAUDE_CODE_TOKEN"'), el("p.help", null, "Use the claude-code token, never the operator's. A Hugging Face read token is enough."))]));
+    b.body.appendChild(row("Claude on the web or desktop", "The same tools inside your Claude chats.", ["", "Not tested yet"], ["How to connect", steps("In Claude's settings, open Connectors and add a custom connector.", ["Use this address:", copyBox(d.address)], "Choose API key, sent as “Authorization: Bearer”, and give your Hugging Face read token.", "Choose “Add extra header”, with the name X-Matrix-Token and the claude-code token.")]));
+    b.body.appendChild(row("ChatGPT", "Can't connect directly yet.", ["", "Not available"], ["Why, and what to do", el("div", null, el("p", {style: "margin-top:10px"}, "ChatGPT accepts only public addresses with an OAuth sign-in or none at all, on its Business, Enterprise and Edu plans. This dashboard is private, and it should stay private."), el("p", {style: "margin-top:8px"}, "Until then, ChatGPT can report its checks on the shared GitHub issue. A separate public sign-in service would be needed to connect it here."))]));
+    Object.keys(d.stores).forEach(function(k){ c.body.appendChild(row(k, {Turso: "Keeps tasks, chats and saved servers after a restart.", Qdrant: "Searches your documents.", Langfuse: "Records how the AI performs, never the text."}[k], d.stores[k] ? ["ok", "Set up"] : ["bad", "Not set up"])); });
+    connBox.appendChild(a); connBox.appendChild(b); connBox.appendChild(c); connBox.appendChild(el("p.help", null, "Assistants use the same roles as people. None of them can deploy, open a server or approve their own work."));
+  }
+
+  // chat
+  var chatBox = el("div.chat"), chats = null, chatId = "", draft = "", chatSeq = 0, asking = false;
+  function chat(box){
+    box.appendChild(chatBox); if (!chatBox.firstChild) buildChat();
+    if (draft) { $("ask").value = draft; draft = ""; grow(); } $("ask").focus();
+  }
+  function buildChat(){
+    var past = el("section.panel.past", null, el("header", null, el("h2", null, "History"), el("button", {type: "button", id: "newchat", style: "min-height:36px", on: function(){ openChat(""); }}, "New chat")), el("div", {id: "past"}));
+    var ask = el("textarea", {id: "ask", maxlength: 3000, rows: 1, "aria-label": "Message", placeholder: "Ask about your servers, MatrixHub or anything else"});
+    var f = el("form", {id: "askform"}, el("div.send", null, ask, el("button.primary", {type: "submit", id: "send"}, "Send")), el("label.tools", {id: "useknow", hidden: !me.knowledge, style: "font-weight:500;cursor:pointer"}, el("input", {type: "checkbox", id: "know", style: "width:18px;height:18px;min-height:0"}), "Look it up in my knowledge"), el("p.help", {style: "margin:0"}, "The assistant can be wrong and cannot see or run anything on your servers. Don't paste passwords or keys."));
+    chatBox.appendChild(past); chatBox.appendChild(el("section.panel.talk", null, el("div.log", {id: "log", "aria-live": "polite"}), f));
+    ask.addEventListener("input", grow);
+    ask.addEventListener("keydown", function(e){ if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); f.requestSubmit(); } });
+    f.addEventListener("submit", function(e){ e.preventDefault(); sendChat(); });
+    welcome(); loadChats();
+  }
+  function grow(){ var a = $("ask"); a.style.height = "46px"; a.style.height = Math.min(180, a.scrollHeight + 2) + "px"; }
+  function welcome(){ $("log").textContent = ""; $("log").appendChild(el("p.empty", null, "Ask a question to start. Commands in an answer can be put into your open terminal.")); }
+  function loadChats(){ api("/api/chat").then(function(d){ chats = d.chats; drawChats(); }, function(e){ if (!e.stale) { $("past").textContent = ""; $("past").appendChild(el("p.empty", null, e.message)); } }); }
+  function drawChats(){
+    var p = $("past"); p.textContent = ""; if (!chats.length) p.appendChild(el("p.empty", null, "No chats yet."));
+    chats.forEach(function(c){ p.appendChild(el("button.item", {type: "button", "aria-current": c.id === chatId, on: function(){ openChat(c.id); }}, c.title, el("small", null, ago(c.updated_at)))); });
+  }
+  function openChat(id){
+    if (asking) return; chatId = id; var mine = ++chatSeq; if (chats) drawChats(); welcome(); $("ask").focus(); if (!id) return;
+    $("log").firstChild.textContent = "Loading…";
+    api("/api/chat/" + id).then(function(d){
+      if (mine !== chatSeq) return; $("log").textContent = "";
+      $("log").appendChild(el("div.tools", {style: "justify-content:flex-end"}, el("button.quiet.danger", {type: "button", on: function(){ if (confirm("Delete this chat for good?")) api("/api/chat/" + id + "/remove", {}).then(function(){ openChat(""); loadChats(); }, function(e){ if (!e.stale) alert(e.message); }); }}, "Delete chat")));
+      return Promise.all(d.messages.map(function(m){ return say(m.role, m.content); }));
+    }).catch(function(e){ if (!e.stale && mine === chatSeq) { $("log").textContent = ""; $("log").appendChild(el("p.empty", null, e.message)); } });
+  }
+  function say(role, content){
+    var m = el("div.msg." + (role === "user" ? "user" : "ai")), log = $("log"); log.appendChild(m); m.textContent = content; log.scrollTop = log.scrollHeight;
+    if (role === "user") return Promise.resolve(m);
+    return Promise.all([need("marked.umd.js"), need("purify.min.js")]).then(function(){
+      var clean = DOMPurify.sanitize(marked.parse(content), {RETURN_DOM_FRAGMENT: true, ALLOWED_ATTR: ["href", "start"], ALLOWED_TAGS: ["p", "br", "strong", "em", "del", "a", "ul", "ol", "li", "code", "pre", "blockquote", "h1", "h2", "h3", "h4", "hr", "table", "thead", "tbody", "tr", "th", "td"]});
+      Array.prototype.forEach.call(clean.querySelectorAll("a"), function(a){ if (a.protocol !== "https:") a.removeAttribute("href"); a.target = "_blank"; a.rel = "noopener noreferrer"; });
+      Array.prototype.forEach.call(clean.querySelectorAll("pre"), function(pre){
+        var code = pre.textContent.trim(), box = el("div.code"), bar = el("div.tools"), copy = el("button", {type: "button", on: function(){ navigator.clipboard.writeText(code).then(function(){ copy.textContent = "Copied"; setTimeout(function(){ copy.textContent = "Copy"; }, 1500); }, function(){ copy.textContent = "Select and copy"; }); }}, "Copy");
+        pre.parentNode.replaceChild(box, pre); box.appendChild(pre); bar.appendChild(copy);
+        // one line only, and never with Enter: the operator reads it and runs it
+        if (me.terminal && !/[\x00-\x1f\x7f]/.test(code)) bar.appendChild(el("button", {type: "button", on: function(){ if (!live || !live.id) { alert("Connect to a server in Terminal first."); return; } type(live, code); location.hash = "terminal"; }}, "Put in terminal"));
+        box.appendChild(bar);
+      });
+      m.textContent = ""; m.appendChild(clean); log.scrollTop = log.scrollHeight; return m;
+    }, function(){ return m; });
+  }
+  function sendChat(){
+    var a = $("ask"), text = a.value.trim(); if (!text || asking) return; asking = true; $("send").disabled = true;
+    if (!chatId) $("log").textContent = "";
+    var asked; say("user", text).then(function(m){ asked = m; }); var wait_ = el("p.help", null, "Thinking…"); $("log").appendChild(wait_); a.value = ""; grow(); $("log").scrollTop = $("log").scrollHeight;
+    var over = function(){ asking = false; $("send").disabled = false; wait_.remove(); };
+    api("/api/chat", {chat: chatId, message: text, knowledge: $("know").checked}).then(function(d){ over(); chatId = d.chat; loadChats(); return say("assistant", d.answer).then(function(m){ m.appendChild(el("p.help", {style: "margin-top:10px"}, "Answered by " + d.by + ".")); $("log").scrollTop = $("log").scrollHeight; }); },
+      function(e){ asking = false; if (e.stale) return; over(); if (asked) asked.remove(); if (!a.value) { a.value = text; grow(); } $("log").appendChild(el("p.error", {role: "alert"}, e.message + " Your message is still in the box.")); });
+  }
+
+  function badge(id, n){ $(id).hidden = !n; $(id).textContent = n; }
+  function draw(){
+    if (!me) return;
+    var typing = document.activeElement && document.activeElement.closest && document.activeElement.closest("#detail form");
+    Array.prototype.forEach.call(document.querySelectorAll("nav a"), function(a){ if (a.hash === "#" + view) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+    badge("n-systems", (items("services") || []).concat(items("workflows") || []).filter(function(s){ return s.state === "down"; }).length);
+    badge("n-tasks", openTasks().filter(function(t){ return taskInfo(t.status)[0] === "bad"; }).length);
+    $("title").textContent = VIEWS[view]; $("sub").textContent = SUBS[view] || ""; $("sub").hidden = !SUBS[view];
+    $("new").hidden = me.role !== "operator" || (view !== "tasks" && view !== "overview");
+    $("refresh").hidden = view === "chat" || view === "terminal" || view === "knowledge" || view === "connectors" || view === "access";
+    if (typing && view === "tasks") return;   // a refresh must not take the form away
+    var box = $("view"), live = {chat: chatBox, terminal: termBox, knowledge: knowBox, connectors: connBox}[view];
+    if (live && live.parentNode === box) return;   // never take away a running terminal or a message being written
+    box.textContent = "";
+    ({overview: overview, systems: systems, tasks: tasks, activity: activity, access: access, chat: chat, terminal: terminal, knowledge: knowledge, connectors: connectors})[view](box);
+  }
+  function route(){ var h = location.hash.slice(1); view = VIEWS[h] ? h : location.pathname === "/monitor" ? "activity" : "overview"; if (me) { form = null; draw(); if (view !== "chat" && view !== "terminal") $("title").focus({preventScroll: true});   // those two focus their own input
+      scrollTo(0, 0); } }
+  addEventListener("hashchange", route);
+
+  function signOut(text){
+    stopTerminal();   // while the token can still close it
+    token = ""; gen++; if (ctl) ctl.abort(); ctl = new AbortController(); clearInterval(timer);
+    keys = {}; servers = null; clearTimeout(knowTimer); know = null; termBox.textContent = chatBox.textContent = knowBox.textContent = connBox.textContent = ""; chatId = ""; chats = null; ["srv", "conn"].forEach(function(d){ if ($(d).open) $(d).close(); }); $("signin").reset(); $("addserver").reset();
+    me = null; data = {}; fail = {}; busy = {}; picked = detail = form = null; if ($("dlg").open) $("dlg").close();
+    $("create").reset(); $("view").textContent = detailBox.textContent = ""; $("app").hidden = true; $("gate").hidden = false; $("msg").textContent = text || "";
+  }
+  $("auth").addEventListener("submit", function(ev){
+    ev.preventDefault(); var t = $("token").value.trim(); $("token").value = ""; signOut("");
+    if (!t) { $("msg").textContent = "Paste your access token first."; return; }
+    token = t; $("msg").textContent = "";
+    api("/api/session").then(function(s){
+      me = s; $("me").textContent = s.name; $("role").textContent = s.role.charAt(0).toUpperCase() + s.role.slice(1);
+      $("nav-terminal").hidden = !s.terminal; $("nav-connectors").hidden = $("nav-knowledge").hidden = s.role !== "operator"; $("sport").defaultValue = s.ssh_port || 22; $("porthelp").hidden = !s.ssh_port || s.ssh_port === 22; $("gate").hidden = true; $("app").hidden = false; route(); refresh();
+      timer = setInterval(function(){ if (!document.hidden) refresh(); }, 60000);
+    }).catch(function(e){ if (!e.stale) $("msg").textContent = e.message; });
+  });
+  $("out").addEventListener("click", function(){ signOut("You are signed out."); $("token").focus(); });
+  $("refresh").addEventListener("click", refresh);
+
+  var prepared = once("create"), newId = "", newFor = "";
+  $("new").addEventListener("click", function(){
+    ["engineer", "verifier"].forEach(function(r){ var s = $(r); s.textContent = ""; me.people[r].forEach(function(n){ s.appendChild(el("option", {value: n}, n)); }); });
+    var ready = me.people.engineer.length && me.people.verifier.length; $("save").disabled = !ready;
+    $("cmsg").textContent = ready ? "" : "A task needs one engineer and one verifier. Add them in the Space's settings first."; $("dlg").showModal(); $("goal").focus();
+  });
+  $("cancel").addEventListener("click", function(){ $("dlg").close(); });
+  $("create").addEventListener("submit", function(ev){
+    ev.preventDefault(); var b = {goal: $("goal").value.trim(), target: $("target").value.trim(), engineer: $("engineer").value, verifier: $("verifier").value};
+    if (!b.goal || !b.target) { $("cmsg").textContent = "Fill in what and where."; return; }
+    var k = JSON.stringify(b); if (k !== newFor) { newFor = k; newId = (b.goal.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+/, "").slice(0, 40).replace(/-+$/, "") || "task") + "-" + uid().slice(0, 6); }
+    b.id = newId; $("save").disabled = true; $("cmsg").textContent = "";
+    api("/v1/tasks", prepared(b)).then(function(){ $("save").disabled = false; $("dlg").close(); $("create").reset(); newFor = ""; filter = "open"; pick(b.id); location.hash = "tasks"; refresh(); },
+      function(e){ if (e.stale) return; $("save").disabled = false; $("cmsg").textContent = e.message; });
+  });
+  ctl = new AbortController(); route(); $("token").focus();
 })();
 </script>
 </body>

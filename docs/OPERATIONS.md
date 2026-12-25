@@ -1,0 +1,149 @@
+# Running Matrix OS: the short version
+
+Full details are in the [Space guide](hf-brain-space.md).
+
+## Where things are
+
+| What | Where |
+| --- | --- |
+| Dashboard | A private Hugging Face Docker Space |
+| Tasks, chats, saved servers, list of sources | A Turso database |
+| Passages for the knowledge search | A Qdrant cluster |
+| Chat answers | OllaBridge when its key is set, otherwise the Matrix AI Space |
+| AI activity figures | Langfuse |
+
+## Settings of the Space
+
+Set these under Settings → Variables and secrets. The Space restarts after each change. Keep the values out of this repository.
+
+| Name | Needed for |
+| --- | --- |
+| `MATRIX_BRAIN_IDENTITIES` (secret) | Signing in: who has access, their role and token |
+| `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` (secrets) | Keeping data when the Space restarts |
+| `QDRANT_URL` (variable), `QDRANT_API_KEY` (secret) | Knowledge |
+| `LANGFUSE_BASE_URL` (variable), `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` (secrets) | AI activity |
+| `OLLABRIDGE_API_KEY` (secret) | Chat through OllaBridge. Optional variables: `OLLABRIDGE_MODEL` (default `free-best`), `OLLABRIDGE_URL` |
+
+To sign in, use the `operator` token from `MATRIX_BRAIN_IDENTITIES`.
+
+## Prepare a server for the Terminal tab
+
+Hugging Face lets a Space reach only ports 80, 443 and 8080, so the server must accept SSH on one of them. Port 80 is used below; use 8080 in the same way if 80 is taken. The server's cloud firewall must let that port in. Keep a working SSH window open until the end.
+
+1. Accept only keys, then check that you can still sign in from a second window:
+
+   ```bash
+   printf 'PasswordAuthentication no\nChallengeResponseAuthentication no\n' | sudo tee /etc/ssh/sshd_config.d/00-keys-only.conf
+   sudo sshd -t && sudo systemctl reload ssh
+   sudo sshd -T | grep -i '^passwordauthentication'
+   ```
+
+2. See whether a program already uses the port. If it does, visitors from the internet will no longer reach that program:
+
+   ```bash
+   sudo ss -Hltnp 'sport = :80'
+   ```
+
+3. Forward the port to SSH, now and after every restart:
+
+   ```bash
+   sudo tee /etc/systemd/system/ssh-on-80.service >/dev/null <<'UNIT'
+   [Unit]
+   Description=Accept SSH on port 80 for Matrix OS
+   After=network-online.target netfilter-persistent.service docker.service
+   Wants=network-online.target
+   [Service]
+   Type=oneshot
+   RemainAfterExit=yes
+   ExecStart=/bin/sh -c 'iptables -t nat -C PREROUTING -p tcp --dport 80 -j REDIRECT --to-ports 22 2>/dev/null || iptables -t nat -A PREROUTING -p tcp --dport 80 -j REDIRECT --to-ports 22'
+   [Install]
+   WantedBy=multi-user.target
+   UNIT
+   sudo systemctl daemon-reload && sudo systemctl enable --now ssh-on-80
+   systemctl is-active ssh-on-80
+   ```
+
+   The last line should be `active`.
+4. Show the server's identity, then add the server in Terminal and compare the `SHA256` value:
+
+   ```bash
+   ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+   ```
+
+To undo the forward:
+
+```bash
+sudo systemctl disable ssh-on-80
+sudo rm /etc/systemd/system/ssh-on-80.service
+sudo iptables -t nat -D PREROUTING -p tcp --dport 80 -j REDIRECT --to-ports 22
+```
+
+## Use the knowledge
+
+Add a public GitHub repository, website or page under Knowledge and wait for "Ready". In Chat, tick "Look it up in my knowledge". Press "Read again" when a source has changed. Leave very large repositories out: a source is limited to 20,000 passages.
+
+## Update the dashboard
+
+Merging into `master` does not update the Space. After a merge, upload a clean copy of that commit to it:
+
+```bash
+git archive --prefix=matrix-os/ HEAD | tar x -C /tmp
+hf upload <owner>/<space> /tmp/matrix-os . --repo-type space
+```
+
+## What survives a restart
+
+| Kept | Where |
+| --- | --- |
+| Settings and secrets of the Space | Hugging Face |
+| Tasks, chats, saved servers, list of sources | Turso |
+| Passages for the search | Qdrant |
+| The forward on a server's port 80 | The `ssh-on-80` service on that server |
+
+Not kept, on purpose: SSH keys and passwords, your sign-in, and open terminal sessions. Without the two `TURSO_` secrets, a restart of the Space also loses the second row.
+
+## Claude Code
+
+Open this repository in Claude Code and approve the `matrix-os` server once. It is defined in `.mcp.json` and needs only Python.
+
+| Tool | Does | Needs a login |
+| --- | --- | --- |
+| `systems_status` | Live state of the systems and GitHub workflows | no |
+| `run_tests` | Runs the test suite (after `pip install -e '.[dev]'`) | no |
+| `dashboard_status` | Is the dashboard up | yes |
+| `list_tasks`, `read_task` | Reads the task ledger | yes |
+| `record_implementation` | Reports a finished commit, after your agreement | yes |
+| `search_knowledge` | Searches the knowledge | yes |
+
+For the tools with a login, set these before starting Claude Code: `MATRIX_OS_TOKEN` (the `claude-code` token from `MATRIX_BRAIN_IDENTITIES`, not the operator's) and `HF_TOKEN` (a Hugging Face read token). `MATRIX_OS_URL` is only needed for another address. In a Claude Code cloud environment, save them as network secrets for the Space's host instead: `X-Matrix-Token` for the first and `Authorization: Bearer` for the second.
+
+The connector cannot merge, deploy, open a server or approve anything.
+
+## Connectors
+
+The Connectors page shows what answers the chat and how to connect assistants.
+
+- **Models:** OllaBridge answers first and Matrix AI is the backup. The chat says who answered. Give Matrix OS its own OllaBridge key, so that it can be revoked alone.
+- **Assistants:** the Space offers its tools at `/mcp` (Model Context Protocol over HTTP), with the same tokens and roles as people. A private Space also needs a Hugging Face read token as `Authorization: Bearer`; the Matrix OS token goes in `X-Matrix-Token`.
+- **ChatGPT** accepts only public addresses with OAuth or no sign-in, so it cannot connect to a private Space.
+
+## In an incident
+
+1. Open Overview. "Needs attention" lists what fails.
+2. Press **Get help** next to the problem. The chat gets the status, the known facts and safe first checks, and you decide whether to send it.
+3. Run checks in Terminal, select the output and press **Ask the chat**. Nothing runs by itself: "Put in terminal" only types a command, and you press Enter.
+4. Before a command that changes something, make sure you know how to undo it.
+5. Afterwards, create a task for the lasting fix, so that the cause and the check are recorded.
+
+If the chat does not answer either, the first checks for the Hub are `docker ps -a --filter name=matrix-hub`, `docker logs --tail 60 matrix-hub`, `df -h /` and `free -m`. If the dashboard itself is down, use your own SSH program and open Claude Code in this repository: `systems_status` works without the dashboard.
+
+## When something fails
+
+| You see | Do this |
+| --- | --- |
+| The sign-in is refused | Use the `operator` token; check `MATRIX_BRAIN_IDENTITIES` |
+| "The task record can't be reached right now. Try again in a minute" | Check the Turso database and its token |
+| "No SSH answer" | On the server: `systemctl status ssh-on-80`; then check the cloud firewall |
+| "The server's identity has changed" | Do not connect until you know why. After a reinstall, remove the server and add it again |
+| "Qdrant can't be reached" | Free clusters are suspended after a week without use: reactivate it in the Qdrant console |
+| "Matrix AI is busy" | Wait a minute and send the message again |

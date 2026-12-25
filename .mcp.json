@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "matrix-os": {
+      "type": "stdio",
+      "command": "python3",
+      "args": ["scripts/matrix_os_mcp.py"],
+      "env": {
+        "MATRIX_OS_URL": "${MATRIX_OS_URL:-}",
+        "MATRIX_OS_TOKEN": "${MATRIX_OS_TOKEN:-}",
+        "HF_TOKEN": "${HF_TOKEN:-}"
+      }
+    }
+  }
+}
