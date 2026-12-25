@@ -563,7 +563,7 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
       o.configured ? tag([o.ok ? "ok" : "bad", o.ok ? "Connected" : "Problem"]) : d.settings_url ? link(d.settings_url, "Open settings", ".btn") : tag(["", "Not connected"])));
     a.body.appendChild(row("Matrix AI", o.configured ? "Answers when OllaBridge can't." : "Answers your chat.", tag(["ok", o.configured ? "Backup" : "Ready"])));
     [["Claude Code", "Works on your projects, sees status and tasks, and reports finished work."], ["Claude app", "The same tools in Claude on the web or desktop."]].forEach(function(x){
-      var area = el("div", {style: "grid-column:1/-1;min-width:0"}), r = row(x[0], x[1], el("button", {type: "button", "aria-label": "Connect " + x[0], on: function(){ if (area.firstChild) area.textContent = ""; else connect(area, d, x[0]); }}, "Connect"));
+      var area = el("div", {style: "grid-column:1/-1;min-width:0"}), r = row(x[0], x[1], el("button", {type: "button", "aria-label": "Connect " + x[0], on: function(){ if (area.firstChild) area.textContent = ""; else connectAssistant(area, d, x[0]); }}, "Connect"));
       r.appendChild(area); b.body.appendChild(r);
     });
     b.body.appendChild(row("ChatGPT", "It connects only to public addresses, and this dashboard is private.", tag(["", "Not possible yet"])));
@@ -571,7 +571,7 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
     c.body.appendChild(row(names.join(", "), "Keep your data, search your documents and record AI activity.", tag(off.length ? ["bad", "Not set up: " + off.join(", ")] : ["ok", "All set up"])));
     connBox.appendChild(a); connBox.appendChild(b); connBox.appendChild(c); connBox.appendChild(el("p.help", null, "Assistants can't deploy, open a server or approve their own work."));
   }
-  function connect(area, d, name){
+  function connectAssistant(area, d, name){
     area.appendChild(el("p.help", null, "Preparing…"));
     if (d.private_space && !d.read_token) {
       area.textContent = "";

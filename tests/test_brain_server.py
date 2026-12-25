@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import sqlite3
 import tempfile
 import threading
@@ -260,6 +261,13 @@ class BrainUiTest(unittest.TestCase):
 
     setUp = BrainTest.setUp
     tearDown = BrainTest.tearDown
+
+    def test_no_function_replaces_another(self):
+        """Two functions with one name in the page: the second silently wins, and a button stops working."""
+        with urlopen(self.url + "/", timeout=3) as resp:
+            names = re.findall(r"^  function (\w+)", resp.read().decode(), re.M)
+        self.assertGreater(len(names), 40)
+        self.assertEqual(sorted({n for n in names if names.count(n) > 1}), [])
 
     def test_index_is_self_contained_and_locked_down(self):
         with urlopen(self.url + "/", timeout=3) as resp:
