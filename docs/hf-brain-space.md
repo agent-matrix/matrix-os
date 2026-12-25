@@ -1,5 +1,7 @@
 # Matrix OS Brain — private Hugging Face Docker Space
 
+For daily use, start with [Running Matrix OS: the short version](OPERATIONS.md).
+
 Matrix OS is the global coordinator, not another LLM. The existing `CognitiveKernelV2` connects planning, governance, budget, architecture and runtime services. This PR adds an **isolated collaboration gateway** for an initial human-scoped engineering and independent QA loop. It does not expose the existing unauthenticated local `/api/run`, invoke the live kernel, execute code, or automatically deploy. It is not a claim that the full distributed kernel is already running on Hugging Face.
 
 ## Existing services
@@ -87,20 +89,7 @@ The terminal uses [xterm.js](https://xtermjs.org) in the page and [Paramiko](htt
 - Up to 4 terminals can be open. One closes 2 minutes after its page goes away, or after 30 idle minutes.
 - The chat cannot run anything. "Put in terminal" types a one-line command without pressing Enter.
 
-**Port 8080 on Hugging Face.** A Space can only [reach ports 80, 443 and 8080](https://huggingface.co/docs/hub/spaces-overview#networking), not SSH's usual port 22. To let the server accept SSH on 8080 as well:
-
-1. In the server's own terminal (PuTTY), forward 8080 to SSH. This changes no SSH setting, and port 22 keeps working. First check that nothing uses 8080; the first command should print nothing:
-
-   ```bash
-   sudo ss -ltnp 'sport = :8080'
-   ```
-
-   ```bash
-   sudo iptables -t nat -A PREROUTING -p tcp --dport 8080 -j REDIRECT --to-ports 22
-   ```
-
-   It lasts until the server restarts. To undo it, run the same command with `-D` instead of `-A`.
-2. In the Oracle Cloud console, open the server's subnet, then its security list, and add an ingress rule: source `0.0.0.0/0`, TCP, destination port 8080. The server then answers SSH from the internet on 8080 exactly as it does on 22, so keep password sign-in off.
+**Ports on Hugging Face.** A Space can only [reach ports 80, 443 and 8080](https://huggingface.co/docs/hub/spaces-overview#networking), not SSH's usual port 22, so the server must accept SSH on one of those as well. [Running Matrix OS](OPERATIONS.md#prepare-a-server-for-the-terminal-tab) has the commands.
 
 Run elsewhere, for example on your own computer, the terminal can use port 22 directly.
 

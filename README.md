@@ -99,7 +99,7 @@ human approval gate by default.
 
 ## Private hosted collaboration gateway
 
-The [Hugging Face Brain Space guide](docs/hf-brain-space.md) describes the non-executing authenticated task ledger for external coding and independent QA agents. The root Dockerfile runs that gateway on port 7860, **not** the local console's execution endpoint. No live service wiring or deployment is assumed.
+[Running Matrix OS](docs/OPERATIONS.md) is the short guide: settings, servers, knowledge, updates and what to do when something fails. The [Hugging Face Brain Space guide](docs/hf-brain-space.md) describes the non-executing authenticated task ledger for external coding and independent QA agents. The root Dockerfile runs that gateway on port 7860, **not** the local console's execution endpoint. No live service wiring or deployment is assumed.
 
 ## Quickstart
 
