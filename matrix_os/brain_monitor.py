@@ -10,13 +10,16 @@ Only Langfuse's operational fields are read (names, types, levels, models,
 times, usage, cost); inputs, outputs and metadata are never requested.
 
 record() also sends one trace for each answer of the dashboard's chat, over
-OpenTelemetry's JSON format: who answered, model, time and success, no text.
+OpenTelemetry's JSON format: who answered, model, time and success. Question and
+answer are included only when LANGFUSE_STORE_TEXT is true, without keys,
+passwords, email addresses and long numbers.
 """
 from __future__ import annotations
 
 import base64
 import json
 import os
+import re
 import secrets
 import threading
 import time
@@ -140,10 +143,37 @@ def project():
 
 NOT_STORED = "Text is not stored"   # shown in Langfuse in place of question and answer
 
+# Never stored, wherever the text goes: keys, passwords and ways to reach a person.
+_SECRETS = [(re.compile(p, re.I | re.S), r) for p, r in (
+    (r"-----BEGIN [^-]*PRIVATE KEY-----.*?(-----END [^-]*-----|$)", "[key]"),
+    (r"\b(gh[pousr]_|github_pat_|hf_|sk-|pk-|xox[abprs]-|glpat-|AKIA|AIza|eyJ)[\w.+/=-]{8,}", "[key]"),
+    (r"(://[^\s:/@]+:)[^\s@/]+@", r"\1[password]@"),
+    (r"(\bbearer\s+)[\w.+/=-]{8,}", r"\1[key]"),
+    (r"((?:password|passwd|passphrase|pwd|contraseña)[\"']?\s*(?:is|es|è|[:=])\s*[\"']?)[^\s\"',;]+", r"\1[password]"),
+    (r"((?:secret|token|key)[\"']?\s*[:=]\s*[\"']?)[^\s\"',;]{6,}", r"\1[key]"),
+    (r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", "[email]"),
+    (r"(?<![\w.])(?!(?:19|20)\d\d-\d\d-\d\d)\+?\d(?:[ ().-]?\d){8,18}(?![\w.])", "[number]"),
+    (r"\b(?=[\w+/=-]*\d)(?=[\w+/=-]*[a-z])[\w+/=-]{32,}", "[key]"),
+)]
 
-def _send(name, started, ended, model, failed, chat=""):
-    values = {"langfuse.trace.name": name, "langfuse.observation.input": NOT_STORED,
-              "langfuse.observation.output": "Failed" if failed else NOT_STORED,
+
+def shown(text):
+    """What Langfuse gets for a question or an answer."""
+    if not stores_text():
+        return NOT_STORED
+    text = text[:20_000]
+    for pattern, replacement in _SECRETS:
+        text = pattern.sub(replacement, text)
+    return text[:4000]
+
+
+def stores_text():
+    return configured() and os.getenv("LANGFUSE_STORE_TEXT", "").strip().lower() in ("1", "true", "yes")
+
+
+def _send(name, started, ended, model, failed, chat="", question="", answer=""):
+    values = {"langfuse.trace.name": name, "langfuse.observation.input": shown(question),
+              "langfuse.observation.output": "Failed" if failed else shown(answer),
               "langfuse.observation.type": "generation" if model else "span",
               "langfuse.observation.level": "ERROR" if failed else "DEFAULT"}
     if chat:
@@ -166,10 +196,10 @@ def _send(name, started, ended, model, failed, chat=""):
         pass   # monitoring never gets in the way of an answer
 
 
-def record(name, started, model="", failed=False, chat=""):
+def record(name, started, model="", failed=False, chat="", question="", answer=""):
     """Send one chat answer to Langfuse in the background, when it is set up."""
     if configured() and base_url():
-        threading.Thread(target=_send, args=(name, started, time.time_ns(), model, failed, chat), daemon=True).start()
+        threading.Thread(target=_send, args=(name, started, time.time_ns(), model, failed, chat, question, answer), daemon=True).start()
 
 
 def summarize(rows, truncated=False):

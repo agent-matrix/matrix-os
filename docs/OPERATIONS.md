@@ -21,7 +21,7 @@ Set these under Settings → Variables and secrets. The Space restarts after eac
 | `MATRIX_BRAIN_IDENTITIES` (secret) | Signing in: who has access, their role and token |
 | `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` (secrets) | Keeping data when the Space restarts |
 | `QDRANT_URL` (variable), `QDRANT_API_KEY` (secret) | Knowledge |
-| `LANGFUSE_BASE_URL` (variable), `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` (secrets) | AI activity |
+| `LANGFUSE_BASE_URL` (variable), `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` (secrets) | AI activity. Optional variable: `LANGFUSE_STORE_TEXT` (`true` stores the text of chats) |
 | `OLLABRIDGE_API_KEY` (secret) | Chat through OllaBridge. Optional variables: `OLLABRIDGE_MODEL` (default `free-best`), `OLLABRIDGE_URL` |
 | `HF_READ_TOKEN` (secret) | The finished command under Connectors: a Hugging Face token of the type Read |
 
@@ -124,7 +124,7 @@ The connector cannot merge, deploy, open a server or approve anything.
 
 The Settings page lists every service that Matrix uses, what it is for, whether it answers, the names of its secrets, and a link to the place where it is managed. It never shows a value.
 
-In Langfuse, open Tracing. Each answer of this dashboard's chat is named "Matrix OS chat", and one chat is one session under Sessions. Answers of the public chat are named "Matrix AI chat". Input and Output say "Text is not stored" on purpose: what people write stays out of Langfuse. Click a row to see the model, the time and any error. Entries named "GET /chat" are page visits recorded by older versions.
+In Langfuse, open Tracing. Each answer of this dashboard's chat is named "Matrix OS chat", and one chat is one session under Sessions. Answers of the public chat are named "Matrix AI chat". Input and Output show the question and the answer when the variable `LANGFUSE_STORE_TEXT` is `true`, and "Text is not stored" otherwise. Keys, passwords, email addresses and long numbers are removed first, as far as patterns can find them. Matrix AI has the same variable in its own Space, and its chat page then tells visitors that chats are saved. Click a row to see the model, the time and any error. Entries named "GET /chat" are page visits recorded by older versions.
 
 ## Connectors
 

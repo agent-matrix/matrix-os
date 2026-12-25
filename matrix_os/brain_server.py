@@ -691,6 +691,7 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
                 if path == "/api/workflows":
                     return self.reply(brain_systems.workflows())
                 session = {"name": name, "role": role, "knowledge": brain_knowledge.configured(),
+                           "chats_recorded": brain_monitor.stores_text(),
                            "terminal": role == "operator" and brain_terminal.available()}
                 if session["terminal"]:
                     session["ssh_port"] = 8080 if os.getenv("SPACE_ID") else 22

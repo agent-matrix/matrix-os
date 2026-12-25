@@ -131,16 +131,17 @@ def reply(history, message, hits=(), chat=""):
     if bridge_configured():
         started = time.time_ns()
         got = ask_bridge(history, message, excerpts(hits, 6000))
-        brain_monitor.record("Matrix OS chat, OllaBridge", started, got[1] if got else "", not got, chat)
+        brain_monitor.record("Matrix OS chat, OllaBridge", started, got[1] if got else "", not got, chat, message,
+                             finish(got[0], hits) if got else "")
         if got:
             return finish(got[0], hits), "OllaBridge" + (f" ({got[1]})" if got[1] else "")
     found = excerpts(hits, room)
-    started, failed = time.time_ns(), True
+    started, failed, answer = time.time_ns(), True, ""
     try:
         answer = ask(with_history(history, message, found))
         failed = False
     finally:
-        brain_monitor.record("Matrix OS chat, Matrix AI", started, "", failed, chat)
+        brain_monitor.record("Matrix OS chat, Matrix AI", started, "", failed, chat, message, finish(answer, hits))
     return finish(answer, hits), "Matrix AI" + (", because OllaBridge did not answer" if bridge_configured() else "")
 
 
