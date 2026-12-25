@@ -95,7 +95,7 @@ class EndpointTest(unittest.TestCase):
         code, me = self.call("/api/session", "owner")
         self.assertEqual((code, me["role"]), (200, "operator"))
         self.assertEqual(me["people"], {"engineer": ["claude-code"], "verifier": ["dot", "other"]})
-        self.assertEqual(self.call("/api/session", "dot")[1], {"name": "dot", "role": "verifier"})
+        self.assertEqual(self.call("/api/session", "dot")[1], {"name": "dot", "role": "verifier", "terminal": False})
 
     def test_results_are_shared_between_viewers(self):
         systems.reset_cache()

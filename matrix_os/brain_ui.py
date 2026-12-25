@@ -3,7 +3,9 @@
 One self-contained page: no external fonts, scripts or images. The gateway
 token lives only in this page's memory (never stored) and is sent only to this
 origin in X-Matrix-Token. Every value from the server is inserted as text,
-never as HTML, and links are used only when they are https.
+never as HTML, and links are used only when they are https. Chat answers are
+Markdown: marked renders them and DOMPurify cleans the result. The terminal is
+xterm.js. Those files are served by the gateway itself from matrix_os/static.
 """
 
 INDEX = r"""<!doctype html>
@@ -92,8 +94,25 @@ main{padding:28px clamp(16px,3.2vw,44px) 60px;max-width:1240px;width:100%}
 .act{border-top:1px solid var(--line);padding-top:16px;display:grid;gap:14px}
 .bar{height:6px;border-radius:3px;background:var(--off-bg);margin-top:6px;overflow:hidden}.bar i{display:block;height:100%;background:var(--brand)}
 .list{padding:18px;display:grid;gap:14px}.list li{color:var(--muted)}.list b{display:block;color:var(--ink);font-weight:580}
-dialog{border:1px solid var(--line);border-radius:14px;padding:0;background:var(--panel);color:var(--ink);width:min(560px,calc(100vw - 32px))}dialog::backdrop{background:rgba(5,12,9,.5)}
+.tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.live{background:#0b0f0e;border-radius:12px;overflow:hidden;border:1px solid var(--line)}
+.live header{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;background:var(--panel);border-bottom:1px solid var(--line)}
+.live .screen{height:max(300px,calc(100vh - 300px));padding:10px 4px 10px 12px}.live button{min-height:36px}
+.chat{display:grid;grid-template-columns:250px minmax(0,1fr);gap:18px;height:max(420px,calc(100vh - 170px))}
+.chat .past{display:flex;flex-direction:column;overflow:hidden}.chat .past>div{overflow:auto}
+.past button.item{display:block;width:100%;min-height:0;border:0;border-radius:0;background:none;text-align:left;padding:10px 16px;font-weight:500;overflow:hidden;text-overflow:ellipsis}
+.past button.item[aria-current]{background:var(--hover);box-shadow:inset 3px 0 var(--brand)}.past button.item small{display:block;color:var(--muted);font-weight:400}
+.talk{display:flex;flex-direction:column}.talk .log{flex:1;overflow:auto;padding:22px clamp(14px,3vw,34px);display:flex;flex-direction:column;gap:18px}
+.msg{max-width:74ch;overflow-wrap:anywhere}.msg.user{align-self:flex-end;background:var(--ok-bg);padding:10px 15px;border-radius:14px;white-space:pre-wrap;max-width:min(74ch,85%)}
+.msg>:is(.code,p,ul,ol,pre,table,blockquote,h1,h2,h3,h4)+*{margin-top:12px}.msg ul,.msg ol{padding-left:22px;list-style:revert}.msg :is(h1,h2,h3,h4){font-size:16px}
+.msg table{border-collapse:collapse;display:block;overflow:auto}.msg :is(td,th){border:1px solid var(--line);padding:5px 10px;text-align:left}
+.code{border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-top:12px}.code pre{margin:0;padding:12px 14px;overflow:auto;background:var(--bg)}.code pre code{overflow-wrap:normal}
+.code .tools{padding:6px 8px;border-top:1px solid var(--line)}.code button{min-height:32px;padding:0 10px;font-size:14px}
+.talk form{border-top:1px solid var(--line);padding:12px;display:grid;gap:8px}.talk .send{display:flex;gap:8px;align-items:flex-end}.talk textarea{min-height:46px;height:46px;max-height:180px;resize:none}
+.talk .send button{min-height:46px}
+details>summary{cursor:pointer}dialog{border:1px solid var(--line);border-radius:14px;padding:0;background:var(--panel);color:var(--ink);width:min(560px,calc(100vw - 32px))}dialog::backdrop{background:rgba(5,12,9,.5)}
 dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}.end{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+@media(max-width:900px){.chat{grid-template-columns:minmax(0,1fr);height:auto}.chat .past{max-height:180px}.talk{height:max(420px,calc(100vh - 240px))}}
 @media(max-width:1020px){.cols{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:760px){
   #app{display:block}aside{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line);padding:12px 16px 8px;display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center}
@@ -124,6 +143,8 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
       <a href="#overview"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>Overview</a>
       <a href="#systems"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="6" rx="1.5"/><rect x="4" y="14" width="16" height="6" rx="1.5"/><path d="M8 7h.01M8 17h.01"/></svg>Systems<span class="count" id="n-systems" hidden></span></a>
       <a href="#tasks"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/></svg>Tasks<span class="count" id="n-tasks" hidden></span></a>
+      <a href="#chat"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H10l-5 4v-4H4z"/></svg>Chat</a>
+      <a href="#terminal" id="nav-terminal"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 10l3 2-3 2M12 15h4"/></svg>Terminal</a>
       <a href="#activity"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>AI activity</a>
       <a href="#access"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.500 8-8 9-4.500-1-8-4-8-9V6z"/></svg>Access</a>
     </nav>
@@ -145,6 +166,29 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
   <p class="help">This records the task for them. It does not run or deploy anything.</p>
   <p class="error" id="cmsg" role="alert"></p>
   <div class="end"><button type="button" class="quiet" id="cancel">Cancel</button><button type="submit" class="primary" id="save">Create task</button></div>
+</form></dialog>
+
+<dialog id="srv" aria-labelledby="srvt"><form id="addserver" autocomplete="off">
+  <h2 id="srvt">Add a server</h2>
+  <div id="srv1" class="stack">
+    <div><label for="sname">Name</label><input id="sname" maxlength="80" required placeholder="MatrixHub server"></div>
+    <div class="two"><div><label for="shost">Address</label><input id="shost" maxlength="253" required spellcheck="false" placeholder="203.0.113.10"></div>
+      <div><label for="sport">Port</label><input id="sport" type="number" min="1" max="65535" value="22" required></div></div>
+    <p class="help" id="porthelp" hidden>This dashboard runs on Hugging Face, which blocks SSH’s usual port 22. The server must also accept SSH on port 8080; the guide in docs/hf-brain-space.md has the two steps.</p>
+    <div><label for="suser">User name</label><input id="suser" maxlength="64" required spellcheck="false" autocapitalize="none" placeholder="ubuntu or opc"><p class="help">Oracle servers use “ubuntu” on Ubuntu and “opc” on Oracle Linux.</p></div>
+  </div>
+  <div id="srv2" class="stack" hidden><p>This server answered. Its identity is:</p><code id="sfp"></code><p class="help">If PuTTY shows the same SHA256 value for this server, it is the right one. Matrix OS will stop the connection if it ever changes.</p></div>
+  <p class="error" id="smsg" role="alert"></p>
+  <div class="end"><button type="button" class="quiet" data-close>Cancel</button><button type="submit" class="primary" id="ssave">Continue</button></div>
+</form></dialog>
+
+<dialog id="conn" aria-labelledby="connt"><form id="signin" autocomplete="off">
+  <h2 id="connt">Connect</h2>
+  <div><label for="ckey">Key file</label><input id="ckey" type="file"><p class="help">Your PuTTY .ppk file or an OpenSSH key. It is used to connect and is never saved; this page forgets it when you sign out.</p></div>
+  <div><label for="cphrase">Key passphrase, if it has one</label><input id="cphrase" type="password" autocomplete="off"></div>
+  <details><summary>Use a password instead</summary><div style="margin-top:10px"><label for="cpass">Password</label><input id="cpass" type="password" autocomplete="off"></div></details>
+  <p class="error" id="nmsg" role="alert"></p>
+  <div class="end"><button type="button" class="quiet" data-close>Cancel</button><button type="submit" class="primary" id="cgo">Connect</button></div>
 </form></dialog>
 
 <script>
@@ -190,7 +234,7 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
       return r.json().catch(function(){ return {}; }).then(function(d){
         if (g !== gen) throw {stale: true};
         if (r.status === 401) { signOut("Your access token was not accepted."); throw {stale: true}; }
-        if (!r.ok) throw new Error(r.status === 503 ? "The task record can't be reached right now. Try again in a minute." : r.status === 403 ? "Your role can't do this." : r.status === 409 ? "The task has changed. Refresh and try again." : "The request failed (" + r.status + ").");
+        if (!r.ok) throw new Error(d.message ? d.message : r.status === 503 ? "The task record can't be reached right now. Try again in a minute." : r.status === 403 ? "Your role can't do this." : r.status === 409 ? "The task has changed. Refresh and try again." : "The request failed (" + r.status + ").");
         return d;
       });
     }, function(e){ throw g !== gen || e.name === "AbortError" ? {stale: true} : new Error("No connection to Matrix OS."); });
@@ -214,8 +258,8 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
   }
 
   // views
-  var VIEWS = {overview: "Overview", systems: "Systems", tasks: "Tasks", activity: "AI activity", access: "Access"};
-  var SUBS = {systems: "Every part of Matrix, checked live.", tasks: "Work for the engineers, checked by someone else.", activity: "What Matrix AI did in the last 24 hours.", access: "Who you are and what this dashboard can do."};
+  var VIEWS = {overview: "Overview", systems: "Systems", tasks: "Tasks", chat: "Chat", terminal: "Terminal", activity: "AI activity", access: "Access"};
+  var SUBS = {systems: "Every part of Matrix, checked live.", tasks: "Work for the engineers, checked by someone else.", terminal: "Work on your servers over SSH.", activity: "What Matrix AI did in the last 24 hours.", access: "Who you are and what this dashboard can do."};
   function wait(key){ return el("p.empty", null, fail[key] || "Loading…"); }
   function items(key){ return data[key] && !fail[key] ? data[key].items : null; }
   function serviceRow(s){ return el("div.row", null, el("div", null, el("b", null, s.name), el("small", null, s.about)), el("div.num", null, s.ms == null ? "" : dur(s.ms)), tag(s.state === "unknown" ? ["", s.detail] : STATE[s.state] || STATE.unknown)); }
@@ -253,7 +297,7 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
     if (sv) sv.forEach(function(s){ var r = serviceRow(s); r.style.gridTemplateColumns = ""; r.removeChild(r.children[1]); r.firstChild.lastChild.textContent = s.about + (s.ms == null ? "" : " · answered in " + dur(s.ms)); r.appendChild(link(s.url, "Open", ".btn")); a.body.appendChild(r); }); else a.body.appendChild(wait("services"));
     if (wf) wf.forEach(function(w){ b.body.appendChild(el("div.row", null, el("div", null, el("b", null, w.name), el("small", null, w.about + (w.at ? " · " + ago(w.at) : w.state === "unknown" ? " · " + w.detail : ""))), w.run_url ? el("a.tag" + (STATE[w.state][0] ? "." + STATE[w.state][0] : ""), {href: w.run_url, target: "_blank", rel: "noopener noreferrer", style: "text-decoration:none"}, RUN[w.state]) : tag([STATE[w.state][0], RUN[w.state]]), link(w.url, "Run on GitHub", ".btn"))); }); else b.body.appendChild(wait("workflows"));
     box.appendChild(a); box.appendChild(b);
-    box.appendChild(el("p.help", null, "“Run on GitHub” opens the page with the Run workflow button. GitHub asks for your own login, so nobody can deploy from this dashboard alone."));
+    box.appendChild(el("p.help", null, "“Run on GitHub” opens the page with the Run workflow button. GitHub asks for your own login."));
   }
   function tasks(box){
     var all = (data.tasks || {}).tasks, F = {open: "Open", done: "Done", all: "All"}, bar = el("div.filters", {role: "group", "aria-label": "Show"});
@@ -335,8 +379,164 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
     var CAN = {operator: "Create and cancel tasks, and see everything.", engineer: "Record finished work on the tasks assigned to you.", verifier: "Record check results on the tasks assigned to you."};
     var a = panel("You"), f = el("dl.facts", {style: "padding:18px"}); [["Name", me.name], ["Role", me.role], ["You can", CAN[me.role]]].forEach(function(x){ f.appendChild(el("dt", null, x[0])); f.appendChild(el("dd", null, x[1])); }); a.body.appendChild(f); box.appendChild(a);
     if (me.people) { var p = panel("People"), any = false; ["engineer", "verifier"].forEach(function(r){ me.people[r].forEach(function(n){ any = true; p.body.appendChild(el("div.row", null, el("b", null, n), el("span", {style: "color:var(--muted)"}, r === "engineer" ? "Does the work" : "Checks the work"))); }); }); if (!any) p.body.appendChild(el("p.empty", null, "Nobody else has access yet.")); box.appendChild(p); }
-    var s = panel("How it is protected"), u = el("ul.list"); [["Nothing runs from here", "Deployments and imports start on GitHub, with your own login."], ["Work and checks are separate", "The person who does a task can't approve it."], ["The history can't be edited", "Every step is added with its author, time and exact commit."], ["Your token is not saved", "Closing or reloading this page signs you out."]].forEach(function(x){ u.appendChild(el("li", null, el("b", null, x[0]), x[1])); }); s.body.appendChild(u); box.appendChild(s);
+    var s = panel("How it is protected"), u = el("ul.list"); [["The terminal needs your key", "Each connection uses your key file or password, which is never saved. The access token alone opens no server."], ["Deployments run on GitHub", "Deployments and imports start there, with your own login."], ["Work and checks are separate", "The person who does a task can't approve it."], ["The history can't be edited", "Every step is added with its author, time and exact commit."], ["Your token is not saved", "Closing or reloading this page signs you out."]].forEach(function(x){ u.appendChild(el("li", null, el("b", null, x[0]), x[1])); }); s.body.appendChild(u); box.appendChild(s);
     box.appendChild(el("p.help", null, "To add people or change tokens, edit MATRIX_BRAIN_IDENTITIES in this Space's settings."));
+  }
+
+  // Third-party files are loaded from this server when first needed.
+  var loaded = {};
+  function need(file){
+    return loaded[file] || (loaded[file] = new Promise(function(done, no){
+      var css = /css$/.test(file), e = el(css ? "link" : "script", css ? {rel: "stylesheet", href: "/static/" + file} : {src: "/static/" + file});
+      e.onload = done; e.onerror = function(){ loaded[file] = null; no(new Error("A part of this page could not be loaded. Refresh it.")); }; document.head.appendChild(e);
+    }));
+  }
+
+  // terminal
+  var termBox = el("div.stack"), servers = null, keys = {}, live = null, adding = null, target = null;
+  function terminal(box){
+    box.appendChild(termBox);
+    if (!me.terminal) { termBox.textContent = ""; termBox.appendChild(el("div.panel", null, el("p.empty", null, "Only the operator can use the terminal."))); return; }
+    if (live) { live.fit.fit(); live.term.focus(); } else { drawServers(); loadServers(); }
+  }
+  function loadServers(){ api("/api/terminal/servers").then(function(d){ servers = d.servers; if (!live) drawServers(); }, function(e){ if (!e.stale && !live) drawServers(e.message); }); }
+  function drawServers(note){
+    termBox.textContent = ""; var p = panel("Servers"); p.firstChild.appendChild(el("button", {type: "button", on: function(){ adding = null; $("srv1").hidden = false; $("srv2").hidden = true; $("ssave").textContent = "Continue"; $("smsg").textContent = ""; $("srv").showModal(); }}, "Add a server"));
+    if (note || !servers) p.body.appendChild(el("p.empty", null, note || "Loading…"));
+    else if (!servers.length) p.body.appendChild(el("p.empty", null, "No servers yet. Add one to connect to it."));
+    (servers || []).forEach(function(s){
+      p.body.appendChild(el("div.row", null, el("div", null, el("b", null, s.name), el("small", null, s.username + "@" + s.host + (s.port === 22 ? "" : ":" + s.port) + (s.last_used_at ? " · used " + ago(s.last_used_at) : ""))),
+        el("button.quiet", {type: "button", "aria-label": "Remove " + s.name, on: function(){ if (confirm("Remove " + s.name + " from this list? The server itself is not touched.")) api("/api/terminal/servers/" + s.id + "/remove", {}).then(loadServers, function(e){ if (!e.stale) drawServers(e.message); }); }}, "Remove"),
+        el("button.primary", {type: "button", on: function(){ connect(s); }}, "Connect")));
+    });
+    termBox.appendChild(p);
+  }
+  function connect(s){
+    target = s; $("nmsg").textContent = "";
+    if (keys[s.id]) { $("connt").textContent = "Connecting to " + s.name + "…"; $("conn").showModal(); return start(keys[s.id]); }
+    $("signin").reset(); $("connt").textContent = "Connect to " + s.name; $("conn").showModal();
+  }
+  function start(cred){
+    var s = target; $("cgo").disabled = true; $("nmsg").textContent = "";
+    Promise.all([need("xterm.js"), need("addon-fit.js"), need("xterm.css")]).then(function(){
+      return api("/api/terminal/open", {server: s.id, key: cred.key, password: cred.password, passphrase: cred.passphrase, cols: 80, rows: 24});
+    }).then(function(d){ keys[s.id] = cred; $("cgo").disabled = false; $("signin").reset(); $("conn").close(); show(s, d.id); },
+      function(e){ if (e.stale) return; delete keys[s.id]; $("cgo").disabled = false; $("connt").textContent = "Connect to " + s.name; $("nmsg").textContent = e.message; });
+  }
+  function show(s, id){
+    var screen = el("div.screen"), state = el("span.tag.ok", null, "Connected"), off = el("button", {type: "button", on: function(){ if (live && live.id) stopTerminal(); else { stopTerminal(); drawServers(); loadServers(); } }}, "Disconnect");
+    termBox.textContent = "";
+    termBox.appendChild(el("section.live", null, el("header", null, el("div.tools", null, el("b", null, s.name), state),
+      el("div.tools", null, el("button", {type: "button", on: askSelection}, "Ask the chat"), off)), screen));
+    var t = new Terminal({cursorBlink: true, fontSize: 14, scrollback: 5000, fontFamily: "ui-monospace,SFMono-Regular,Menlo,Consolas,monospace", theme: {background: "#0b0f0e", foreground: "#dce6e1", cursor: "#3ddc84", selectionBackground: "#2c5a43"}}), fit = new FitAddon.FitAddon();
+    t.loadAddon(fit); t.open(screen);
+    var me_ = live = {id: id, term: t, fit: fit, queue: "", sending: false, position: 0, state: state, off: off};
+    t.onData(function(x){ type(me_, x); });
+    t.onResize(function(z){ clearTimeout(me_.wait); me_.wait = setTimeout(function(){ if (me_.id) api("/api/terminal/" + me_.id + "/resize", {cols: z.cols, rows: z.rows}).catch(function(){}); }, 150); });
+    me_.watch = new ResizeObserver(function(){ if (screen.offsetWidth) fit.fit(); }); me_.watch.observe(screen);
+    fit.fit(); t.focus(); listen(me_, 0);
+  }
+  function type(x, text){
+    x.queue += text; if (x.sending || !x.id) return; x.sending = true;
+    (function next(){
+      if (!x.queue || !x.id) { x.sending = false; return; }
+      var n = Math.min(x.queue.length, 4000), c = x.queue.charCodeAt(n - 1); if (c >= 0xD800 && c < 0xDC00 && n > 1) n--;
+      var part = x.queue.slice(0, n); x.queue = x.queue.slice(n);
+      api("/api/terminal/" + x.id + "/input", {data: part}).then(next, function(e){ x.sending = false; if (!e.stale) ended(x, e.message); });
+    })();
+  }
+  function listen(x, failures){
+    var g = gen; if (!x.id) return;
+    fetch("/api/terminal/" + x.id + "/stream?after=" + x.position, {headers: {"X-Matrix-Token": token}, cache: "no-store", signal: ctl.signal}).then(function(r){
+      if (!r.ok) throw {done: r.status === 410 || r.status === 401};
+      x.position = Number(r.headers.get("X-Position")); var reader = r.body.getReader();
+      return (function pump(){ return reader.read().then(function(c){ if (c.done || g !== gen) return; failures = 0; x.position += c.value.length; x.term.write(c.value); return pump(); }); })();
+    }).then(function(){ if (g === gen) listen(x, 0); }, function(e){
+      if (g !== gen || !x.id) return;
+      if (e.done || failures > 6) ended(x, e.done ? "The connection has ended." : "The connection to Matrix OS was lost."); else setTimeout(function(){ listen(x, failures + 1); }, 1000);
+    });
+  }
+  function ended(x, text){ if (!x.id) return; x.id = ""; x.state.className = "tag"; x.state.textContent = "Ended"; x.off.textContent = "Back to servers"; x.term.write("\r\n\r\n" + text + "\r\n"); x.term.options.disableStdin = true; }
+  function stopTerminal(){
+    var x = live; if (!x) return; live = null; x.watch.disconnect(); clearTimeout(x.wait);
+    if (x.id && token) fetch("/api/terminal/" + x.id + "/close", {method: "POST", headers: {"X-Matrix-Token": token, "Content-Type": "application/json"}, body: "{}", keepalive: true}).catch(function(){});
+    x.id = ""; x.term.dispose(); if (me && view === "terminal") { drawServers(); loadServers(); } else termBox.textContent = "";
+  }
+  function askSelection(){
+    var s = live ? live.term.getSelection().trim() : "";
+    if (!s) { alert("Select some text in the terminal first."); return; }
+    draft = "Explain this output from my server:\n\n" + s.slice(0, 2500); location.hash = "chat";
+  }
+  $("signin").addEventListener("submit", function(ev){
+    ev.preventDefault(); var f = $("ckey").files[0], pw = $("cpass").value;
+    if (!f && !pw) { $("nmsg").textContent = "Choose your key file."; return; }
+    if (f && f.size > 16000) { $("nmsg").textContent = "That file is too large to be a private key."; return; }
+    (f ? f.text() : Promise.resolve("")).then(function(k){ start({key: k, password: pw, passphrase: $("cphrase").value}); });
+  });
+  $("addserver").addEventListener("submit", function(ev){
+    ev.preventDefault(); var b = {host: $("shost").value.trim(), port: Number($("sport").value)}, go = $("ssave"); go.disabled = true; $("smsg").textContent = "";
+    var bad = function(e){ if (e.stale) return; go.disabled = false; $("smsg").textContent = e.message; };
+    if (!adding) { go.textContent = "Checking…"; api("/api/terminal/identify", b).then(function(d){ adding = d.fingerprint; go.disabled = false; go.textContent = "Save server"; $("sfp").textContent = d.fingerprint; $("srv1").hidden = true; $("srv2").hidden = false; }, function(e){ go.textContent = "Continue"; bad(e); }); return; }
+    b.name = $("sname").value.trim(); b.username = $("suser").value.trim(); b.fingerprint = adding;
+    api("/api/terminal/servers", b).then(function(){ go.disabled = false; $("srv").close(); $("addserver").reset(); loadServers(); }, bad);
+  });
+  Array.prototype.forEach.call(document.querySelectorAll("[data-close]"), function(b){ b.addEventListener("click", function(){ b.closest("dialog").close(); $("cpass").value = $("cphrase").value = ""; }); });
+
+  // chat
+  var chatBox = el("div.chat"), chats = null, chatId = "", draft = "", chatSeq = 0, asking = false;
+  function chat(box){
+    box.appendChild(chatBox); if (!chatBox.firstChild) buildChat();
+    if (draft) { $("ask").value = draft; draft = ""; grow(); } $("ask").focus();
+  }
+  function buildChat(){
+    var past = el("section.panel.past", null, el("header", null, el("h2", null, "History"), el("button", {type: "button", id: "newchat", style: "min-height:36px", on: function(){ openChat(""); }}, "New chat")), el("div", {id: "past"}));
+    var ask = el("textarea", {id: "ask", maxlength: 3000, rows: 1, "aria-label": "Message", placeholder: "Ask about your servers, MatrixHub or anything else"});
+    var f = el("form", {id: "askform"}, el("div.send", null, ask, el("button.primary", {type: "submit", id: "send"}, "Send")), el("p.help", {style: "margin:0"}, "Answered by Matrix AI. It can be wrong and cannot see or run anything on your servers. Don't paste passwords or keys."));
+    chatBox.appendChild(past); chatBox.appendChild(el("section.panel.talk", null, el("div.log", {id: "log", "aria-live": "polite"}), f));
+    ask.addEventListener("input", grow);
+    ask.addEventListener("keydown", function(e){ if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); f.requestSubmit(); } });
+    f.addEventListener("submit", function(e){ e.preventDefault(); sendChat(); });
+    welcome(); loadChats();
+  }
+  function grow(){ var a = $("ask"); a.style.height = "46px"; a.style.height = Math.min(180, a.scrollHeight + 2) + "px"; }
+  function welcome(){ $("log").textContent = ""; $("log").appendChild(el("p.empty", null, "Ask a question to start. Commands in an answer can be put into your open terminal.")); }
+  function loadChats(){ api("/api/chat").then(function(d){ chats = d.chats; drawChats(); }, function(e){ if (!e.stale) { $("past").textContent = ""; $("past").appendChild(el("p.empty", null, e.message)); } }); }
+  function drawChats(){
+    var p = $("past"); p.textContent = ""; if (!chats.length) p.appendChild(el("p.empty", null, "No chats yet."));
+    chats.forEach(function(c){ p.appendChild(el("button.item", {type: "button", "aria-current": c.id === chatId, on: function(){ openChat(c.id); }}, c.title, el("small", null, ago(c.updated_at)))); });
+  }
+  function openChat(id){
+    if (asking) return; chatId = id; var mine = ++chatSeq; if (chats) drawChats(); welcome(); $("ask").focus(); if (!id) return;
+    $("log").firstChild.textContent = "Loading…";
+    api("/api/chat/" + id).then(function(d){
+      if (mine !== chatSeq) return; $("log").textContent = "";
+      $("log").appendChild(el("div.tools", {style: "justify-content:flex-end"}, el("button.quiet.danger", {type: "button", on: function(){ if (confirm("Delete this chat for good?")) api("/api/chat/" + id + "/remove", {}).then(function(){ openChat(""); loadChats(); }, function(e){ if (!e.stale) alert(e.message); }); }}, "Delete chat")));
+      return Promise.all(d.messages.map(function(m){ return say(m.role, m.content); }));
+    }).catch(function(e){ if (!e.stale && mine === chatSeq) { $("log").textContent = ""; $("log").appendChild(el("p.empty", null, e.message)); } });
+  }
+  function say(role, content){
+    var m = el("div.msg." + (role === "user" ? "user" : "ai")), log = $("log"); log.appendChild(m); m.textContent = content; log.scrollTop = log.scrollHeight;
+    if (role === "user") return Promise.resolve(m);
+    return Promise.all([need("marked.umd.js"), need("purify.min.js")]).then(function(){
+      var clean = DOMPurify.sanitize(marked.parse(content), {RETURN_DOM_FRAGMENT: true, ALLOWED_ATTR: ["href", "start"], ALLOWED_TAGS: ["p", "br", "strong", "em", "del", "a", "ul", "ol", "li", "code", "pre", "blockquote", "h1", "h2", "h3", "h4", "hr", "table", "thead", "tbody", "tr", "th", "td"]});
+      Array.prototype.forEach.call(clean.querySelectorAll("a"), function(a){ if (a.protocol !== "https:") a.removeAttribute("href"); a.target = "_blank"; a.rel = "noopener noreferrer"; });
+      Array.prototype.forEach.call(clean.querySelectorAll("pre"), function(pre){
+        var code = pre.textContent.trim(), box = el("div.code"), bar = el("div.tools"), copy = el("button", {type: "button", on: function(){ navigator.clipboard.writeText(code).then(function(){ copy.textContent = "Copied"; setTimeout(function(){ copy.textContent = "Copy"; }, 1500); }, function(){ copy.textContent = "Select and copy"; }); }}, "Copy");
+        pre.parentNode.replaceChild(box, pre); box.appendChild(pre); bar.appendChild(copy);
+        // one line only, and never with Enter: the operator reads it and runs it
+        if (me.terminal && !/[\x00-\x1f\x7f]/.test(code)) bar.appendChild(el("button", {type: "button", on: function(){ if (!live || !live.id) { alert("Connect to a server in Terminal first."); return; } type(live, code); location.hash = "terminal"; }}, "Put in terminal"));
+        box.appendChild(bar);
+      });
+      m.textContent = ""; m.appendChild(clean); log.scrollTop = log.scrollHeight; return m;
+    }, function(){ return m; });
+  }
+  function sendChat(){
+    var a = $("ask"), text = a.value.trim(); if (!text || asking) return; asking = true; $("send").disabled = true;
+    if (!chatId) $("log").textContent = "";
+    var asked; say("user", text).then(function(m){ asked = m; }); var wait_ = el("p.help", null, "Thinking…"); $("log").appendChild(wait_); a.value = ""; grow(); $("log").scrollTop = $("log").scrollHeight;
+    var over = function(){ asking = false; $("send").disabled = false; wait_.remove(); };
+    api("/api/chat", {chat: chatId, message: text}).then(function(d){ over(); chatId = d.chat; loadChats(); return say("assistant", d.answer); },
+      function(e){ asking = false; if (e.stale) return; over(); if (asked) asked.remove(); if (!a.value) { a.value = text; grow(); } $("log").appendChild(el("p.error", {role: "alert"}, e.message + " Your message is still in the box.")); });
   }
 
   function badge(id, n){ $(id).hidden = !n; $(id).textContent = n; }
@@ -348,15 +548,21 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
     badge("n-tasks", openTasks().filter(function(t){ return taskInfo(t.status)[0] === "bad"; }).length);
     $("title").textContent = VIEWS[view]; $("sub").textContent = SUBS[view] || ""; $("sub").hidden = !SUBS[view];
     $("new").hidden = me.role !== "operator" || (view !== "tasks" && view !== "overview");
+    $("refresh").hidden = view === "chat" || view === "terminal" || view === "access";
     if (typing && view === "tasks") return;   // a refresh must not take the form away
-    var box = $("view"); box.textContent = "";
-    ({overview: overview, systems: systems, tasks: tasks, activity: activity, access: access})[view](box);
+    var box = $("view"), live = {chat: chatBox, terminal: termBox}[view];
+    if (live && live.parentNode === box) return;   // never take away a running terminal or a message being written
+    box.textContent = "";
+    ({overview: overview, systems: systems, tasks: tasks, activity: activity, access: access, chat: chat, terminal: terminal})[view](box);
   }
-  function route(){ var h = location.hash.slice(1); view = VIEWS[h] ? h : location.pathname === "/monitor" ? "activity" : "overview"; if (me) { form = null; draw(); $("title").focus({preventScroll: true}); scrollTo(0, 0); } }
+  function route(){ var h = location.hash.slice(1); view = VIEWS[h] ? h : location.pathname === "/monitor" ? "activity" : "overview"; if (me) { form = null; draw(); if (view !== "chat" && view !== "terminal") $("title").focus({preventScroll: true});   // those two focus their own input
+      scrollTo(0, 0); } }
   addEventListener("hashchange", route);
 
   function signOut(text){
+    stopTerminal();   // while the token can still close it
     token = ""; gen++; if (ctl) ctl.abort(); ctl = new AbortController(); clearInterval(timer);
+    keys = {}; servers = null; termBox.textContent = chatBox.textContent = ""; chatId = ""; chats = null; ["srv", "conn"].forEach(function(d){ if ($(d).open) $(d).close(); }); $("signin").reset(); $("addserver").reset();
     me = null; data = {}; fail = {}; busy = {}; picked = detail = form = null; if ($("dlg").open) $("dlg").close();
     $("create").reset(); $("view").textContent = detailBox.textContent = ""; $("app").hidden = true; $("gate").hidden = false; $("msg").textContent = text || "";
   }
@@ -366,7 +572,7 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
     token = t; $("msg").textContent = "";
     api("/api/session").then(function(s){
       me = s; $("me").textContent = s.name; $("role").textContent = s.role.charAt(0).toUpperCase() + s.role.slice(1);
-      $("gate").hidden = true; $("app").hidden = false; route(); refresh();
+      $("nav-terminal").hidden = !s.terminal; $("sport").defaultValue = s.ssh_port || 22; $("porthelp").hidden = !s.ssh_port || s.ssh_port === 22; $("gate").hidden = true; $("app").hidden = false; route(); refresh();
       timer = setInterval(function(){ if (!document.hidden) refresh(); }, 60000);
     }).catch(function(e){ if (!e.stale) $("msg").textContent = e.message; });
   });

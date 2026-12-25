@@ -54,10 +54,39 @@ The page at `/` is the admin dashboard. Sign in with a gateway token; it is kept
 | Overview | What needs attention, live system status, open tasks, AI use in 24 hours | Open each problem |
 | Systems | Website, Hub API, a real catalog search, Matrix AI, MatrixLab, and the last run of each GitHub workflow | Open the system, or its "Run workflow" page on GitHub |
 | Tasks | The ledger and each task's history | Create or cancel (operator), record work (engineer), record a check (verifier) |
+| Chat | A conversation with Matrix AI, and your earlier chats | Ask, continue or delete a chat, put a one-line command into the open terminal |
+| Terminal | Your saved servers (operator only) | Work on a server over SSH |
 | AI activity | Langfuse figures for 24 hours (operator only) | Open a trace |
 | Access | Your role and the people with access | – |
 
-It starts nothing itself: deployments and imports are run on GitHub with the owner's login. The status checks (`matrix_os/brain_systems.py`) read a fixed list of public addresses, send no credential, follow no redirect, and are cached for one minute (ten for GitHub). New read-only routes: `/api/session`, `/api/services` and `/api/workflows`; all need a token.
+Deployments and imports are run on GitHub with the owner's login. The status checks (`matrix_os/brain_systems.py`) read a fixed list of public addresses, send no credential, follow no redirect, and are cached for one minute (ten for GitHub). New read-only routes: `/api/session`, `/api/services` and `/api/workflows`; all need a token.
+
+### The SSH terminal
+
+The terminal uses [xterm.js](https://xtermjs.org) in the page and [Paramiko](https://www.paramiko.org) in the gateway; PuTTY `.ppk` keys are read with PuTTY's own `puttygen`.
+
+- Only the operator can use it. `MATRIX_TERMINAL=off` removes it.
+- A key file, passphrase or password is used for one connection and never stored, so a stolen dashboard token alone opens no server.
+- The server's identity (SHA256 fingerprint) is confirmed once and saved. If it changes, the connection stops before any credential is sent.
+- Up to 4 terminals can be open. One closes 2 minutes after its page goes away, or after 30 idle minutes.
+- The chat cannot run anything. "Put in terminal" types a one-line command without pressing Enter.
+
+**Port 8080 on Hugging Face.** A Space can only [reach ports 80, 443 and 8080](https://huggingface.co/docs/hub/spaces-overview#networking), not SSH's usual port 22. To let the server accept SSH on 8080 as well:
+
+1. In the server's own terminal (PuTTY), forward 8080 to SSH. This changes no SSH setting, and port 22 keeps working. First check that nothing uses 8080; the first command should print nothing:
+
+   ```bash
+   sudo ss -ltnp 'sport = :8080'
+   ```
+
+   ```bash
+   sudo iptables -t nat -A PREROUTING -p tcp --dport 8080 -j REDIRECT --to-ports 22
+   ```
+
+   It lasts until the server restarts. To undo it, run the same command with `-D` instead of `-A`.
+2. In the Oracle Cloud console, open the server's subnet, then its security list, and add an ingress rule: source `0.0.0.0/0`, TCP, destination port 8080. The server then answers SSH from the internet on 8080 exactly as it does on 22, so keep password sign-in off.
+
+Run elsewhere, for example on your own computer, the terminal can use port 22 directly.
 
 For private deployment, the operator generates distinct random high-entropy credentials and sets the server-only secret `MATRIX_BRAIN_IDENTITIES` as JSON with this shape (placeholders, not usable secrets):
 

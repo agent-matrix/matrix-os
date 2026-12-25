@@ -16,7 +16,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=7.0"]
+dev = ["pytest>=7.0", "paramiko>=5.0"]
+# SSH terminal in the dashboard. PuTTY keys also need the putty-tools package.
+terminal = ["paramiko>=5.0"]
 
 [project.scripts]
 matrix-os = "matrix_os.cli:main"
@@ -38,6 +40,7 @@ packages = [
 "matrix_os._data.frontend" = "frontend"
 
 [tool.setuptools.package-data]
+"matrix_os" = ["static/*"]
 "matrix_os._data.contracts" = ["*.json"]
 "matrix_os._data.policies" = ["*.yaml"]
 "matrix_os._data.evals" = ["*.yaml"]

@@ -4,6 +4,10 @@ ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 PIP_NO_CACHE_DIR=1 \
     MATRIX_OS_HOME=/app MATRIX_BRAIN_HOST=0.0.0.0 PORT=7860 \
     MATRIX_BRAIN_DB=/home/matrix/data/brain.sqlite3
 
+# puttygen reads PuTTY (.ppk) keys for the SSH terminal
+RUN apt-get update && apt-get install -y --no-install-recommends putty-tools \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 RUN useradd --create-home --uid 1000 matrix && mkdir -p /home/matrix/data \
     && chown -R matrix:matrix /home/matrix/data
@@ -13,7 +17,7 @@ COPY contracts/ contracts/
 COPY policies/ policies/
 COPY evals/ evals/
 COPY frontend/ frontend/
-RUN python -m pip install --no-cache-dir .
+RUN python -m pip install --no-cache-dir '.[terminal]'
 
 USER matrix
 EXPOSE 7860

@@ -1,16 +1,20 @@
-"""Private Matrix OS collaboration gateway.
+"""Private Matrix OS gateway: the dashboard, its task ledger, chat and SSH terminal.
 
-This is a message/evidence ledger, not the cognitive kernel's execution API.
-No endpoint executes code, calls remote services, approves deployments or
-advances a CognitiveKernelV2 run. Only the operator can create a scoped task.
+The ledger is not the cognitive kernel's execution API: no ledger endpoint
+executes code, approves deployments or advances a CognitiveKernelV2 run, and
+only the operator can create a scoped task. The one way to act on a machine is
+the operator's SSH terminal (brain_terminal), which needs the server's own key
+for every connection and never stores it.
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
 import json
 import os
 import re
+import secrets
 import sqlite3
 import threading
 from contextlib import contextmanager
@@ -126,6 +130,20 @@ SCHEMA = """
                     seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE NOT NULL,
                     task_id TEXT NOT NULL REFERENCES tasks(id), actor TEXT NOT NULL,
                     kind TEXT NOT NULL, payload TEXT NOT NULL, status TEXT NOT NULL,
+                    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+                );
+                CREATE TABLE IF NOT EXISTS servers (
+                    id TEXT PRIMARY KEY, owner TEXT NOT NULL, name TEXT NOT NULL,
+                    host TEXT NOT NULL, port INTEGER NOT NULL, username TEXT NOT NULL,
+                    fingerprint TEXT NOT NULL, last_used_at TEXT
+                );
+                CREATE TABLE IF NOT EXISTS chats (
+                    id TEXT PRIMARY KEY, owner TEXT NOT NULL, title TEXT NOT NULL,
+                    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+                );
+                CREATE TABLE IF NOT EXISTS chat_messages (
+                    seq INTEGER PRIMARY KEY AUTOINCREMENT, chat_id TEXT NOT NULL REFERENCES chats(id),
+                    role TEXT NOT NULL, content TEXT NOT NULL,
                     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
                 );
 """
@@ -329,14 +347,117 @@ class Ledger:
                     "next_after": rows[99]["id"] if len(rows) > 100 else None}
 
 
+def terminal_size(body):
+    cols, rows = body["cols"], body["rows"]
+    if not all(type(v) is int and 2 <= v <= 500 for v in (cols, rows)):
+        raise Rejected(400, "invalid terminal size")
+    return cols, rows
+
+
+class Workspace:
+    """Saved servers and chats in the ledger's database. Each person sees only their own."""
+
+    def __init__(self, ledger):
+        self.connection = ledger.connection
+
+    def servers(self, owner):
+        with self.connection() as db:
+            rows = db.execute("SELECT id,name,host,port,username,fingerprint,last_used_at FROM servers "
+                              "WHERE owner=? ORDER BY name", (owner,)).fetchall()
+            return [{k: r[k] for k in ("id", "name", "host", "port", "username", "fingerprint", "last_used_at")}
+                    for r in rows]
+
+    def server(self, owner, server_id):
+        for row in self.servers(owner):
+            if row["id"] == server_id:
+                return row
+        raise Rejected(404, "server not found")
+
+    def add_server(self, owner, body):
+        fields(body, {"name", "host", "port", "username", "fingerprint"})
+        name, host, user = text(body["name"], 80), text(body["host"], 253).strip(), text(body["username"], 64).strip()
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9.:_-]*", host) or not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.@-]*", user):
+            raise Rejected(400, "invalid server address or user name")
+        brain_terminal.check_port(body["port"])
+        if not re.fullmatch(r"SHA256:[A-Za-z0-9+/]{43}", text(body["fingerprint"], 80)):
+            raise Rejected(400, "invalid fingerprint")
+        server_id = secrets.token_hex(8)
+        with self.connection() as db:
+            db.execute("INSERT INTO servers(id,owner,name,host,port,username,fingerprint) VALUES(?,?,?,?,?,?,?)",
+                       (server_id, owner, name.strip(), host, body["port"], user, body["fingerprint"]))
+        return {"id": server_id}
+
+    def remove_server(self, owner, server_id):
+        with self.connection() as db:
+            db.execute("DELETE FROM servers WHERE id=? AND owner=?", (server_id, owner))
+        return {"removed": True}
+
+    def used(self, server_id):
+        with self.connection() as db:
+            db.execute("UPDATE servers SET last_used_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?", (server_id,))
+
+    def chats(self, owner):
+        with self.connection() as db:
+            rows = db.execute("SELECT id,title,updated_at FROM chats WHERE owner=? "
+                              "ORDER BY updated_at DESC LIMIT 100", (owner,)).fetchall()
+            return [{"id": r["id"], "title": r["title"], "updated_at": r["updated_at"]} for r in rows]
+
+    def _owned(self, db, owner, chat_id):
+        if db.execute("SELECT id FROM chats WHERE id=? AND owner=?", (chat_id, owner)).fetchone() is None:
+            raise Rejected(404, "chat not found")
+
+    def messages(self, owner, chat_id):
+        with self.connection() as db:
+            self._owned(db, owner, chat_id)
+            rows = db.execute("SELECT role,content,created_at FROM chat_messages WHERE chat_id=? ORDER BY seq",
+                              (chat_id,)).fetchall()
+            return [{"role": r["role"], "content": r["content"], "created_at": r["created_at"]} for r in rows]
+
+    def send(self, owner, body):
+        """Ask Matrix AI, then save question and answer together: a failed
+        question leaves nothing behind and can simply be sent again."""
+        fields(body, {"chat", "message"})
+        message, chat_id = text(body["message"], brain_chat.MAX_MESSAGE).strip(), body["chat"]
+        history = self.messages(owner, label(chat_id)) if chat_id else []
+        answer = brain_chat.ask(brain_chat.with_history(history, message))
+        with self.connection() as db:
+            if chat_id:
+                self._owned(db, owner, chat_id)
+            else:
+                chat_id = secrets.token_hex(8)
+                db.execute("INSERT INTO chats(id,owner,title) VALUES(?,?,?)",
+                           (chat_id, owner, " ".join(message.split())[:60]))
+            for role, content in (("user", message), ("assistant", answer)):
+                db.execute("INSERT INTO chat_messages(chat_id,role,content) VALUES(?,?,?)", (chat_id, role, content))
+            db.execute("UPDATE chats SET updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?", (chat_id,))
+        return {"chat": chat_id, "answer": answer}
+
+    def remove_chat(self, owner, chat_id):
+        with self.connection() as db:
+            self._owned(db, owner, chat_id)
+            db.execute("DELETE FROM chat_messages WHERE chat_id=?", (chat_id,))
+            db.execute("DELETE FROM chats WHERE id=?", (chat_id,))
+        return {"removed": True}
+
+
 # This public static page contains no task body, agent identity, or service
 # secret; ledger data is fetched client-side with the operator's token.
-from . import brain_monitor, brain_systems  # noqa: E402
+from . import brain_chat, brain_monitor, brain_systems, brain_terminal  # noqa: E402
 from .brain_ui import INDEX  # noqa: E402
+
+STATIC = Path(__file__).with_name("static")
+STATIC_FILES = {"xterm.js": "text/javascript", "addon-fit.js": "text/javascript", "xterm.css": "text/css",
+                "marked.umd.js": "text/javascript", "purify.min.js": "text/javascript",
+                "LICENSES.txt": "text/plain"}
+# Only the page's own script and the files above may run: with a terminal in
+# the page, injected script must not get anywhere.
+SCRIPT_HASH = base64.b64encode(hashlib.sha256(
+    INDEX.split("<script>", 1)[1].split("</script>", 1)[0].encode()).digest()).decode()
 
 # The Space UI is framed by huggingface.co; everything else stays same-origin.
 HTML_HEADERS = {
-    "Content-Security-Policy": ("default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
+    "Content-Security-Policy": ("default-src 'none'; style-src 'self' 'unsafe-inline'; "
+                                f"script-src 'self' 'sha256-{SCRIPT_HASH}'; "
                                 "connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; "
                                 "frame-ancestors 'self' https://huggingface.co https://*.hf.space"),
     "X-Content-Type-Options": "nosniff",
@@ -345,6 +466,8 @@ HTML_HEADERS = {
 
 
 def make_server(identities, ledger, host="127.0.0.1", port=7860):
+    workspace, terminals = Workspace(ledger), brain_terminal.Terminals()
+
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, fmt, *args):
             pass  # never log authorization headers or task content
@@ -389,11 +512,116 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
             except (ValueError, UnicodeError):
                 raise Rejected(400, "invalid JSON") from None
 
+        def static(self, name):
+            data = (STATIC / name).read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", STATIC_FILES[name] + "; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "public, max-age=3600")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.wfile.write(data)
+
+        def stream(self, session, position):
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Accel-Buffering", "no")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Position", str(max(position, session.start)))
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.wfile.flush()
+
+            def write(chunk):
+                self.wfile.write(chunk)
+                self.wfile.flush()
+            try:
+                session.read(position, write)
+            except OSError:
+                pass  # the page went away; it reconnects or the session ends
+
+        def terminal(self, method, parts, query):
+            """/api/terminal/...: operators only."""
+            name, role = identities.authenticate(self.headers.get("Authorization"),
+                                                 self.headers.get("X-Matrix-Token"))
+            if role != "operator":
+                raise Rejected(403, "the terminal is restricted to operators")
+            if not brain_terminal.available():
+                raise Rejected(404, "the terminal is switched off")
+            if parts == ["servers"] and method == "GET":
+                return self.reply({"servers": workspace.servers(name)})
+            if method == "GET" and len(parts) == 2 and parts[1] == "stream":
+                after = query.get("after", ["0"])[0]
+                if not after.isdigit():
+                    raise Rejected(400, "invalid position")
+                session = terminals.get(name, parts[0])
+                if session.closed and int(after) >= session.start + len(session.data):
+                    raise Rejected(410, "closed")
+                return self.stream(session, int(after))
+            if method != "POST":
+                raise Rejected(404, "not found")
+            body = self.request_body()
+            if parts == ["identify"]:
+                fields(body, {"host", "port"})
+                return self.reply(brain_terminal.host_key(text(body["host"], 253).strip(), body["port"]))
+            if parts == ["servers"]:
+                return self.reply(workspace.add_server(name, body))
+            if len(parts) == 3 and parts[0] == "servers" and parts[2] == "remove":
+                return self.reply(workspace.remove_server(name, parts[1]))
+            if parts == ["open"]:
+                fields(body, {"server", "key", "password", "passphrase", "cols", "rows"})
+                if not all(isinstance(body[k], str) for k in ("key", "password", "passphrase")):
+                    raise Rejected(400, "invalid sign-in")
+                size = terminal_size(body)
+                server = workspace.server(name, body["server"])
+                session = terminals.open(name, server, body["key"], body["password"], body["passphrase"], *size)
+                workspace.used(server["id"])
+                return self.reply({"id": session.id})
+            if len(parts) == 2:
+                session = terminals.get(name, parts[0])
+                if parts[1] == "input":
+                    fields(body, {"data"})
+                    if not isinstance(body["data"], str):
+                        raise Rejected(400, "invalid input")
+                    session.send(body["data"])
+                elif parts[1] == "resize":
+                    fields(body, {"cols", "rows"})
+                    session.resize(*terminal_size(body))
+                elif parts[1] == "close":
+                    session.close()
+                else:
+                    raise Rejected(404, "not found")
+                return self.reply({"ok": True})
+            raise Rejected(404, "not found")
+
+        def chat(self, method, parts):
+            """/api/chat/...: everyone with a token, own chats only."""
+            name, _role = identities.authenticate(self.headers.get("Authorization"),
+                                                  self.headers.get("X-Matrix-Token"))
+            if method == "GET" and not parts:
+                return self.reply({"chats": workspace.chats(name)})
+            if method == "GET" and len(parts) == 1:
+                return self.reply({"messages": workspace.messages(name, label(parts[0]))})
+            if method == "POST" and not parts:
+                return self.reply(workspace.send(name, self.request_body()))
+            if method == "POST" and len(parts) == 2 and parts[1] == "remove":
+                self.request_body()
+                return self.reply(workspace.remove_chat(name, label(parts[0])))
+            raise Rejected(404, "not found")
+
         def handle_route(self, method):
             parsed = urlsplit(self.path)
             path = parsed.path
             if method == "GET" and path in ("/", "/monitor"):  # /monitor opens the Activity view
                 return self.reply(INDEX, content_type="text/html; charset=utf-8")
+            if method == "GET" and path.startswith("/static/") and path[8:] in STATIC_FILES:
+                return self.static(path[8:])
+            if path.startswith("/api/terminal/"):
+                return self.terminal(method, path.split("/")[3:], parse_qs(parsed.query))
+            if path == "/api/chat" or path.startswith("/api/chat/"):
+                return self.chat(method, path.split("/")[3:])
             if method == "GET" and path in ("/api/session", "/api/services", "/api/workflows"):
                 name, role = identities.authenticate(self.headers.get("Authorization"),
                                                      self.headers.get("X-Matrix-Token"))
@@ -401,7 +629,10 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
                     return self.reply(brain_systems.services())
                 if path == "/api/workflows":
                     return self.reply(brain_systems.workflows())
-                session = {"name": name, "role": role}
+                session = {"name": name, "role": role,
+                           "terminal": role == "operator" and brain_terminal.available()}
+                if session["terminal"]:
+                    session["ssh_port"] = 8080 if os.getenv("SPACE_ID") else 22
                 if role == "operator":  # to assign a new task
                     session["people"] = {r: sorted(n for n, (x, _d) in identities.entries.items() if x == r)
                                          for r in ("engineer", "verifier")}
@@ -441,6 +672,10 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
                 self.handle_route(method)
             except Rejected as exc:
                 self.reply({"error": str(exc)}, exc.status)
+            except brain_terminal.TerminalError as exc:
+                self.reply({"error": str(exc), "message": str(exc)}, exc.status)
+            except brain_chat.ChatError as exc:
+                self.reply({"error": str(exc), "message": str(exc)}, 502)
             except (ValueError, UnicodeError, TimeoutError):
                 self.reply({"error": "invalid request"}, 400)
             except sqlite3.Error:
