@@ -13,7 +13,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from matrix_os import brain_monitor
 from matrix_os.brain_server import Identities, Ledger, make_server
-ids=Identities(json.dumps({"operator":{"role":"operator","token":"o"*40},"claude-code":{"role":"engineer","token":"e"*40},"dot":{"role":"verifier","token":"q"*40}}))
+os.environ["MATRIX_BRAIN_IDENTITIES"]=json.dumps({"operator":{"role":"operator","token":"o"*40},"claude-code":{"role":"engineer","token":"e"*40},"dot":{"role":"verifier","token":"q"*40}})
+ids=Identities(os.environ["MATRIX_BRAIN_IDENTITIES"])
 OP,EN,VE=("operator","operator"),("claude-code","engineer"),("dot","verifier")
 db=Path(tempfile.mkdtemp())/"b.sqlite3"; L=Ledger(db,ids)
 def task(i,goal,target,*steps):

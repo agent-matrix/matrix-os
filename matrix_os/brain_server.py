@@ -690,11 +690,16 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
                     session["people"] = {r: sorted(n for n, (x, _d) in identities.entries.items() if x == r)
                                          for r in ("engineer", "verifier")}
                 return self.reply(session)
-            if method == "GET" and path == "/api/connectors":
+            if path in ("/api/connectors", "/api/connectors/access"):
                 _name, role = identities.authenticate(self.headers.get("Authorization"),
                                                       self.headers.get("X-Matrix-Token"))
                 if role != "operator":
                     raise Rejected(403, "connectors are restricted to operators")
+                if (method == "GET") != (path == "/api/connectors"):
+                    raise Rejected(405, "method not allowed")
+                if method == "POST":
+                    fields(self.request_body(), set())
+                    return self.reply(brain_connectors.access(identities))
                 return self.reply(brain_connectors.overview())
             if method == "GET" and path == "/api/monitor":
                 # Project-wide telemetry: operators only.

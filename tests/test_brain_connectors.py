@@ -119,6 +119,20 @@ class ConnectorsTest(unittest.TestCase):
         self.peer.models = 401
         self.assertEqual(self.call("/api/connectors", "owner")[1]["ollabridge"]["detail"], "It refused the key")
 
+    def test_the_tokens_for_the_command_are_for_the_operator_on_request(self):
+        ids = json.dumps({"owner": {"role": "operator", "token": gateway.TOKENS["owner"]},
+                          "claude-code": {"role": "engineer", "token": gateway.TOKENS["claude-code"]}})
+        with patch.dict(os.environ, {"MATRIX_BRAIN_IDENTITIES": ids, "HF_READ_TOKEN": "hf_abc"}):
+            for actor in ("claude-code", "dot"):
+                self.assertEqual(self.call("/api/connectors/access", actor, {})[0], 403)
+            self.assertEqual(self.call("/api/connectors/access", None, {})[0], 401)
+            self.assertEqual(self.call("/api/connectors/access", "owner")[0], 405)
+            code, out = self.call("/api/connectors/access", "owner", {})
+            self.assertEqual((code, out), (200, {"matrix": gateway.TOKENS["claude-code"], "hugging_face": "hf_abc"}))
+            self.assertNotIn("hf_abc", json.dumps(self.call("/api/connectors", "owner")[1]))
+        with patch.dict(os.environ, {"MATRIX_BRAIN_IDENTITIES": ids, "HF_READ_TOKEN": 'hf_a"; rm'}):
+            self.assertIsNone(self.call("/api/connectors/access", "owner", {})[1]["hugging_face"])
+
     # /mcp
 
     def rpc(self, method, params=None, actor="claude-code"):

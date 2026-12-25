@@ -23,6 +23,7 @@ Set these under Settings → Variables and secrets. The Space restarts after eac
 | `QDRANT_URL` (variable), `QDRANT_API_KEY` (secret) | Knowledge |
 | `LANGFUSE_BASE_URL` (variable), `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` (secrets) | AI activity |
 | `OLLABRIDGE_API_KEY` (secret) | Chat through OllaBridge. Optional variables: `OLLABRIDGE_MODEL` (default `free-best`), `OLLABRIDGE_URL` |
+| `HF_READ_TOKEN` (secret) | The finished command under Connectors: a Hugging Face token of the type Read |
 
 To sign in, use the `operator` token from `MATRIX_BRAIN_IDENTITIES`.
 
@@ -124,7 +125,7 @@ The connector cannot merge, deploy, open a server or approve anything.
 The Connectors page shows what answers the chat and how to connect assistants.
 
 - **Models:** OllaBridge answers first and Matrix AI is the backup. The chat says who answered. Give Matrix OS its own OllaBridge key, so that it can be revoked alone.
-- **Assistants:** the Space offers its tools at `/mcp` (Model Context Protocol over HTTP), with the same tokens and roles as people. A private Space also needs a Hugging Face read token as `Authorization: Bearer`; the Matrix OS token goes in `X-Matrix-Token`.
+- **Assistants:** press **Connect** next to Claude Code and paste the finished command into PowerShell or a terminal on your own computer, not on the server. The command takes its tokens from the Space's secrets `MATRIX_BRAIN_IDENTITIES` (the `claude-code` token) and `HF_READ_TOKEN`; only the operator can show it. The tools are at `/mcp`. If the command says that `matrix-os` already exists, run `claude mcp remove --scope user matrix-os` first.
 - **ChatGPT** accepts only public addresses with OAuth or no sign-in, so it cannot connect to a private Space.
 
 ## In an incident
