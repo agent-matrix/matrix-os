@@ -76,7 +76,7 @@ main{padding:28px clamp(16px,3.2vw,44px) 60px;max-width:1240px;width:100%}
 .row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px 16px;align-items:center;padding:13px 18px;border-top:1px solid var(--line)}
 .row:first-child{border-top:0}.row b{font-weight:580}.row small{display:block;color:var(--muted);font-size:13.5px}
 .row .num{color:var(--muted);font-variant-numeric:tabular-nums;font-size:14px;white-space:nowrap;text-align:right}
-.row .btn{min-height:36px}
+.row .btn{min-height:36px}.row small{overflow-wrap:anywhere}
 .tag{display:inline-flex;align-items:center;gap:7px;padding:3px 10px;border-radius:20px;font-size:13.5px;font-weight:550;background:var(--off-bg);color:var(--muted);white-space:nowrap}
 .tag::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
 .tag.ok{background:var(--ok-bg);color:var(--ok)}.tag.warn{background:var(--warn-bg);color:var(--warn)}.tag.bad{background:var(--bad-bg);color:var(--bad)}
@@ -152,6 +152,7 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
       <a href="#connectors" id="nav-connectors"><svg viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/></svg>Connectors</a>
       <a href="#activity"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>AI activity</a>
       <a href="#access"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.500 8-8 9-4.500-1-8-4-8-9V6z"/></svg>Access</a>
+      <a href="#settings" id="nav-settings"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Settings</a>
     </nav>
     <div class="who"><div><b id="me"></b><br><span id="role"></span></div><button type="button" class="quiet" id="out">Sign out</button></div>
   </aside>
@@ -263,8 +264,8 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
   }
 
   // views
-  var VIEWS = {overview: "Overview", systems: "Systems", tasks: "Tasks", chat: "Chat", terminal: "Terminal", knowledge: "Knowledge", connectors: "Connectors", activity: "AI activity", access: "Access"};
-  var SUBS = {systems: "Every part of Matrix, checked live.", tasks: "Work for the engineers, checked by someone else.", terminal: "Work on your servers over SSH.", knowledge: "The documents the chat can look things up in.", connectors: "What answers the chat, and which assistants can work with Matrix OS.", activity: "What Matrix AI did in the last 24 hours.", access: "Who you are and what this dashboard can do."};
+  var VIEWS = {overview: "Overview", systems: "Systems", tasks: "Tasks", chat: "Chat", terminal: "Terminal", knowledge: "Knowledge", connectors: "Connectors", activity: "AI activity", access: "Access", settings: "Settings"};
+  var SUBS = {systems: "Every part of Matrix, checked live.", tasks: "Work for the engineers, checked by someone else.", terminal: "Work on your servers over SSH.", knowledge: "The documents the chat can look things up in.", connectors: "What answers the chat, and which assistants can work with Matrix OS.", activity: "What Matrix AI did in the last 24 hours.", access: "Who you are and what this dashboard can do.", settings: "Every service Matrix uses, and where to manage it."};
   function wait(key){ return el("p.empty", null, fail[key] || "Loading…"); }
   function items(key){ return data[key] && !fail[key] ? data[key].items : null; }
   function serviceRow(s){ return el("div.row", null, el("div", null, el("b", null, s.name), el("small", null, s.about)), el("div.num", null, s.ms == null ? "" : dur(s.ms)), tag(s.state === "unknown" ? ["", s.detail] : STATE[s.state] || STATE.unknown)); }
@@ -560,7 +561,7 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
     return el("div.code", null, el("pre", null, el("code", null, text)), el("div.tools", null, c));
   }
   function drawConn(d){
-    connBox.textContent = ""; var o = d.ollabridge, a = panel("AI models"), b = panel("Assistants"), c = panel("Storage and monitoring");
+    connBox.textContent = ""; var o = d.ollabridge, a = panel("AI models"), b = panel("Assistants");
     var row = function(name, about, end){ var r = el("div.row", {style: "grid-template-columns:minmax(0,1fr) auto"}, el("div", null, el("b", null, name), el("small", null, about)), end); return r; };
     a.body.appendChild(row("OllaBridge", o.configured ? "Answers your chat. " + o.detail + "." : "Add its key as a secret named OLLABRIDGE_API_KEY in the Space's settings.",
       o.configured ? tag([o.ok ? "ok" : "bad", o.ok ? "Connected" : "Problem"]) : d.settings_url ? link(d.settings_url, "Open settings", ".btn") : tag(["", "Not connected"])));
@@ -570,9 +571,38 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
       r.appendChild(area); b.body.appendChild(r);
     });
     b.body.appendChild(row("ChatGPT", "It connects only to public addresses, and this dashboard is private.", tag(["", "Not possible yet"])));
-    var names = Object.keys(d.stores), off = names.filter(function(k){ return !d.stores[k]; });
-    c.body.appendChild(row(names.join(", "), "Keep your data, search your documents and record AI activity.", tag(off.length ? ["bad", "Not set up: " + off.join(", ")] : ["ok", "All set up"])));
-    connBox.appendChild(a); connBox.appendChild(b); connBox.appendChild(c); connBox.appendChild(el("p.help", null, "Assistants can't deploy, open a server or approve their own work."));
+    connBox.appendChild(a); connBox.appendChild(b); connBox.appendChild(el("p.help", null, "Assistants can't deploy, open a server or approve their own work. ", el("a", {href: "#settings"}, "See all services")));
+  }
+
+  // settings: every service, with a link to the place where it is managed
+  var setBox = el("div.stack"), setData = null;
+  function settings(box){
+    box.appendChild(setBox);
+    if (me.role !== "operator") { setBox.textContent = ""; setBox.appendChild(el("div.panel", null, el("p.empty", null, "Only the operator can see the settings."))); return; }
+    if (!setBox.firstChild) setBox.appendChild(el("p.empty", null, "Checking…"));
+    var no = function(e){ if (!e.stale) { setBox.textContent = ""; setBox.appendChild(el("div.panel", null, el("p.empty", null, e.message))); } };
+    api("/api/settings").then(function(d){ return (me.terminal ? api("/api/terminal/servers") : Promise.resolve({servers: []})).then(function(s){ drawSettings(d, s.servers); }, function(e){ if (!e.stale) drawSettings(d, null); }); }, no);
+  }
+  function drawSettings(d, mine){
+    var at = setBox.contains(document.activeElement) ? document.activeElement.getAttribute("aria-label") : null;
+    setData = [d, mine]; setBox.textContent = "";
+    if (me.terminal) {
+      var v = panel("Your servers");
+      if (!mine || !mine.length) v.body.appendChild(el("p.empty", null, mine ? "No servers yet. Add one in Terminal." : "The saved servers can't be read right now."));
+      (mine || []).forEach(function(s){ v.body.appendChild(el("div.row", null, el("div", null, el("b", null, s.name), el("small", null, s.username + "@" + s.host + (s.port === 22 ? "" : ":" + s.port))), el("a.btn", {href: "#terminal", "aria-label": "Open " + s.name + " in Terminal"}, "Terminal"))); });
+      setBox.appendChild(v);
+    }
+    d.groups.forEach(function(g){
+      var p = panel(g.name);
+      g.items.forEach(function(x){
+        var live = x.system && (items("services") || []).filter(function(s){ return s.id === x.system; })[0], state = x.state || (live ? (live.state === "unknown" ? ["", live.detail] : STATE[live.state]) : null);
+        var open = link(x.url, "Open", ".btn"); open.setAttribute("aria-label", "Open " + x.name);
+        p.body.appendChild(el("div.row.svc", null, el("div", null, el("b", null, x.name), el("small", null, x.about), x.detail ? el("small", null, x.detail) : null, x.settings.length ? el("small", null, "Set by " + x.settings.join(", ")) : null), state ? tag(state) : el("span"), open));
+      });
+      setBox.appendChild(p);
+    });
+    setBox.appendChild(el("p.help", null, "Each link opens the service, where you sign in with your own account. Keys are kept in ", link(d.settings_url, "this Space's settings"), " and are never shown here."));
+    if (at) Array.prototype.forEach.call(setBox.querySelectorAll("a[aria-label]"), function(a){ if (a.getAttribute("aria-label") === at) a.focus({preventScroll: true}); });
   }
   function connectAssistant(area, d, name){
     area.appendChild(el("p.help", null, "Preparing…"));
@@ -664,12 +694,13 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
     badge("n-tasks", openTasks().filter(function(t){ return taskInfo(t.status)[0] === "bad"; }).length);
     $("title").textContent = VIEWS[view]; $("sub").textContent = SUBS[view] || ""; $("sub").hidden = !SUBS[view];
     $("new").hidden = me.role !== "operator" || (view !== "tasks" && view !== "overview");
-    $("refresh").hidden = view === "chat" || view === "terminal" || view === "knowledge" || view === "connectors" || view === "access";
+    $("refresh").hidden = view === "chat" || view === "terminal" || view === "knowledge" || view === "connectors" || view === "access" || view === "settings";
     if (typing && view === "tasks") return;   // a refresh must not take the form away
-    var box = $("view"), live = {chat: chatBox, terminal: termBox, knowledge: knowBox, connectors: connBox}[view];
+    var box = $("view"), live = {chat: chatBox, terminal: termBox, knowledge: knowBox, connectors: connBox, settings: setBox}[view];
+    if (view === "settings" && live.parentNode === box && setData) drawSettings(setData[0], setData[1]);   // the live states arrive later
     if (live && live.parentNode === box) return;   // never take away a running terminal or a message being written
     box.textContent = "";
-    ({overview: overview, systems: systems, tasks: tasks, activity: activity, access: access, chat: chat, terminal: terminal, knowledge: knowledge, connectors: connectors})[view](box);
+    ({overview: overview, systems: systems, tasks: tasks, activity: activity, access: access, chat: chat, terminal: terminal, knowledge: knowledge, connectors: connectors, settings: settings})[view](box);
   }
   function route(){ var h = location.hash.slice(1); view = VIEWS[h] ? h : location.pathname === "/monitor" ? "activity" : "overview"; if (me) { form = null; draw(); if (view !== "chat" && view !== "terminal") $("title").focus({preventScroll: true});   // those two focus their own input
       scrollTo(0, 0); } }
@@ -678,7 +709,7 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
   function signOut(text){
     stopTerminal();   // while the token can still close it
     token = ""; gen++; if (ctl) ctl.abort(); ctl = new AbortController(); clearInterval(timer);
-    keys = {}; servers = null; clearTimeout(knowTimer); know = null; termBox.textContent = chatBox.textContent = knowBox.textContent = connBox.textContent = ""; chatId = ""; chats = null; ["srv", "conn"].forEach(function(d){ if ($(d).open) $(d).close(); }); $("signin").reset(); $("addserver").reset();
+    keys = {}; servers = setData = null; clearTimeout(knowTimer); know = null; termBox.textContent = chatBox.textContent = knowBox.textContent = connBox.textContent = setBox.textContent = ""; chatId = ""; chats = null; ["srv", "conn"].forEach(function(d){ if ($(d).open) $(d).close(); }); $("signin").reset(); $("addserver").reset();
     me = null; data = {}; fail = {}; busy = {}; picked = detail = form = null; if ($("dlg").open) $("dlg").close();
     $("create").reset(); $("view").textContent = detailBox.textContent = ""; $("app").hidden = true; $("gate").hidden = false; $("msg").textContent = text || "";
   }
@@ -688,7 +719,7 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
     token = t; $("msg").textContent = "";
     api("/api/session").then(function(s){
       me = s; $("me").textContent = s.name; $("role").textContent = s.role.charAt(0).toUpperCase() + s.role.slice(1);
-      $("nav-terminal").hidden = !s.terminal; $("nav-connectors").hidden = $("nav-knowledge").hidden = s.role !== "operator"; $("sport").defaultValue = s.ssh_port || 22; $("porthelp").hidden = !s.ssh_port || s.ssh_port === 22; $("gate").hidden = true; $("app").hidden = false; route(); refresh();
+      $("nav-terminal").hidden = !s.terminal; $("nav-settings").hidden = $("nav-connectors").hidden = $("nav-knowledge").hidden = s.role !== "operator"; $("sport").defaultValue = s.ssh_port || 22; $("porthelp").hidden = !s.ssh_port || s.ssh_port === 22; $("gate").hidden = true; $("app").hidden = false; route(); refresh();
       timer = setInterval(function(){ if (!document.hidden) refresh(); }, 60000);
     }).catch(function(e){ if (!e.stale) $("msg").textContent = e.message; });
   });

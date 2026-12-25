@@ -125,13 +125,13 @@ def ask_bridge(history, message, found):
     return None
 
 
-def reply(history, message, hits=()):
+def reply(history, message, hits=(), chat=""):
     """(answer, who answered). OllaBridge first when it is set up, then Matrix AI."""
     room = min(2400, MAX_QUESTION - len(message) - 700)
     if bridge_configured():
         started = time.time_ns()
         got = ask_bridge(history, message, excerpts(hits, 6000))
-        brain_monitor.record("ollabridge", started, got[1] if got else "", not got)
+        brain_monitor.record("Matrix OS chat, OllaBridge", started, got[1] if got else "", not got, chat)
         if got:
             return finish(got[0], hits), "OllaBridge" + (f" ({got[1]})" if got[1] else "")
     found = excerpts(hits, room)
@@ -140,8 +140,18 @@ def reply(history, message, hits=()):
         answer = ask(with_history(history, message, found))
         failed = False
     finally:
-        brain_monitor.record("matrix-ai", started, "", failed)
+        brain_monitor.record("Matrix OS chat, Matrix AI", started, "", failed, chat)
     return finish(answer, hits), "Matrix AI" + (", because OllaBridge did not answer" if bridge_configured() else "")
+
+
+FOLLOW_UP = re.compile(r"\b(it|its|that|this|those|these|they|them|there|\w+[aei]r(lo|la|li|le))\b", re.I)
+
+
+def search_text(message, earlier):
+    """What to look up. "How do I install it?" also needs the questions before it."""
+    if FOLLOW_UP.search(message) or len(message.split()) <= 3:
+        return "\n".join([*[m[:300] for m in earlier[-2:]], message])[-1000:]
+    return message
 
 
 def small_talk(message):

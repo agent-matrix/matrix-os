@@ -120,6 +120,12 @@ For the tools with a login, set these before starting Claude Code: `MATRIX_OS_TO
 
 The connector cannot merge, deploy, open a server or approve anything.
 
+## All services
+
+The Settings page lists every service that Matrix uses, what it is for, whether it answers, the names of its secrets, and a link to the place where it is managed. It never shows a value.
+
+In Langfuse, open Tracing. Each answer of this dashboard's chat is named "Matrix OS chat", and one chat is one session under Sessions. Answers of the public chat are named "Matrix AI chat". Input and Output say "Text is not stored" on purpose: what people write stays out of Langfuse. Click a row to see the model, the time and any error. Entries named "GET /chat" are page visits recorded by older versions.
+
 ## Connectors
 
 The Connectors page shows what answers the chat and how to connect assistants.
