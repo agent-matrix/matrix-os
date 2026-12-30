@@ -29,7 +29,7 @@ try:
 except ImportError:  # the gateway also runs without the terminal extra
     paramiko = None
 
-MAX_SESSIONS = 4
+MAX_SESSIONS = 5             # a browser without HTTP/2 allows six requests at once
 BUFFER = 256 * 1024          # output kept for a page that reconnects
 STREAM_SECONDS = 50
 ABANDONED_SECONDS = 120      # no page is reading: close the session

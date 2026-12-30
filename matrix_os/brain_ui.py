@@ -97,6 +97,7 @@ main{padding:28px clamp(16px,3.2vw,44px) 60px;max-width:1240px;width:100%}
 .tools{margin:0;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .live{background:#0b0f0e;border-radius:12px;overflow:hidden;border:1px solid var(--line)}
 .live header{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;background:var(--panel);border-bottom:1px solid var(--line)}
+.tabs i{display:inline-block;width:8px;height:8px;margin-left:8px;border-radius:50%;background:var(--brand)}
 .live .screen{height:max(300px,calc(100vh - 300px));padding:10px 4px 10px 12px}.live button{min-height:36px}
 .chat{display:grid;grid-template-columns:250px minmax(0,1fr);gap:18px;height:max(420px,calc(100vh - 170px))}
 .chat .past{display:flex;flex-direction:column;overflow:hidden}.chat .past>div{overflow:auto}
@@ -423,15 +424,29 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
   }
 
   // terminal
-  var termBox = el("div.stack"), servers = null, lab = null, keys = {}, live = null, adding = null, target = null;
+  var termBox = el("div.stack"), servers = null, lab = null, keys = {}, tabs = [], live = null, last = null, adding = null, target = null;
+  var strip = el("div.filters.tabs", {role: "group", "aria-label": "Open terminals", hidden: true}), home = el("div.stack");   // live: the terminal in view, null while the servers are; last: the one used before
   function terminal(box){
     box.appendChild(termBox);
     if (!me.terminal) { termBox.textContent = ""; termBox.appendChild(el("div.panel", null, el("p.empty", null, "Only the operator can use the terminal."))); return; }
-    if (live) { live.fit.fit(); live.term.focus(); } else { drawServers(); loadServers(); }
+    if (strip.parentNode !== termBox) { termBox.textContent = ""; termBox.appendChild(strip); termBox.appendChild(home); }
+    showTab(live);
   }
-  function loadServers(){ api("/api/terminal/servers").then(function(d){ servers = d.servers; lab = d.sandbox; if (!live) drawServers(); }, function(e){ if (!e.stale && !live) drawServers(e.message); }); }
+  function showTab(x){   // show one terminal, or the servers; the others keep running
+    live = x; if (x) { last = x; x.fresh = false; }
+    home.hidden = !!x; tabs.forEach(function(t){ t.pane.hidden = t !== x; }); drawTabs();
+    if (x) { x.fit.fit(); x.term.focus(); } else { drawServers(); loadServers(); }
+  }
+  function drawTabs(){
+    var had = strip.contains(document.activeElement); strip.hidden = !tabs.length; strip.textContent = "";
+    [null].concat(tabs).forEach(function(x){
+      strip.appendChild(el("button", {type: "button", "aria-pressed": String(x === live), on: function(){ showTab(x); }}, x ? x.name + (x.id ? "" : " (ended)") : "Servers", x && x.fresh ? el("i", {role: "img", "aria-label": "new output"}) : null));
+    });
+    if (had) strip.querySelector("[aria-pressed=true]").focus();
+  }
+  function loadServers(){ api("/api/terminal/servers").then(function(d){ servers = d.servers; lab = d.sandbox; drawServers(); }, function(e){ if (!e.stale) drawServers(e.message); }); }
   function drawServers(note, labNote){
-    termBox.textContent = ""; var p = panel("Servers"); p.firstChild.appendChild(el("button", {type: "button", on: function(){ adding = null; $("srv1").hidden = false; $("srv2").hidden = true; $("ssave").textContent = "Continue"; $("smsg").textContent = ""; $("srv").showModal(); }}, "Add a server"));
+    home.textContent = ""; var p = panel("Servers"); p.firstChild.appendChild(el("button", {type: "button", on: function(){ adding = null; $("srv1").hidden = false; $("srv2").hidden = true; $("ssave").textContent = "Continue"; $("smsg").textContent = ""; $("srv").showModal(); }}, "Add a server"));
     if (note || !servers) p.body.appendChild(el("p.empty", null, note || "Loading…"));
     else if (!servers.length) p.body.appendChild(el("p.empty", null, "No servers yet. Add one to connect to it."));
     (servers || []).forEach(function(s){
@@ -440,8 +455,8 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
         el("button.primary", {type: "button", on: function(){ connect(s); }}, "Connect")));
     });
     if (lab) { var b = panel("Sandbox"); b.body.appendChild(el("div.row", null, el("div", null, el("b", null, lab.name), el("small", null, "Try commands and code here, away from your servers. Its files are deleted when you disconnect."), labNote ? el("small", {role: "status"}, labNote) : null),
-      el("button.primary", {type: "button", on: function(){ connect(lab); }}, "Open"))); termBox.appendChild(b); }
-    termBox.appendChild(p);
+      el("button.primary", {type: "button", on: function(){ connect(lab); }}, "Open"))); home.appendChild(b); }
+    home.appendChild(p);
   }
   function connect(s){
     target = s; $("nmsg").textContent = "";
@@ -457,17 +472,17 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
       function(e){ if (e.stale) return; if (s.sandbox) { drawServers("", e.message); return; } delete keys[s.id]; $("cgo").disabled = false; $("connt").textContent = "Connect to " + s.name; $("nmsg").textContent = e.message; });
   }
   function show(s, id){
-    var screen = el("div.screen"), state = el("span.tag.ok", null, "Connected"), off = el("button", {type: "button", on: function(){ if (live && live.id) stopTerminal(); else { stopTerminal(); drawServers(); loadServers(); } }}, "Disconnect");
-    termBox.textContent = "";
-    termBox.appendChild(el("section.live", null, el("header", null, el("div.tools", null, el("b", null, s.name), state),
-      el("div.tools", null, el("button", {type: "button", on: askSelection}, "Ask the chat"), off)), screen));
+    var screen = el("div.screen"), state = el("span.tag.ok", null, "Connected"), off = el("button", {type: "button", on: function(){ stopTerminal(me_); }}, "Disconnect");
+    var same = tabs.filter(function(t){ return t.server === s.id; }), n = same.length ? Math.max.apply(null, same.map(function(t){ return t.n; })) + 1 : 1, name = s.name + (n > 1 ? " " + n : ""), pane = el("section.live", null, el("header", null, el("div.tools", null, el("b", null, name), state),
+      el("div.tools", null, el("button", {type: "button", title: "Explains the selected text, or the latest output", on: function(){ askChat(me_); }}, "Ask the chat"), off)), screen);
+    home.hidden = true; tabs.forEach(function(t){ t.pane.hidden = true; }); termBox.appendChild(pane);
     var t = new Terminal({cursorBlink: true, fontSize: 14, scrollback: 5000, fontFamily: "ui-monospace,SFMono-Regular,Menlo,Consolas,monospace", theme: {background: "#0b0f0e", foreground: "#dce6e1", cursor: "#3ddc84", selectionBackground: "#2c5a43"}}), fit = new FitAddon.FitAddon();
     t.loadAddon(fit); t.open(screen);
-    var me_ = live = {id: id, term: t, fit: fit, queue: "", sending: false, position: 0, state: state, off: off};
+    var me_ = {id: id, server: s.id, name: name, n: n, pane: pane, fresh: false, term: t, fit: fit, queue: "", sending: false, position: 0, state: state, off: off};
     t.onData(function(x){ type(me_, x); });
     t.onResize(function(z){ clearTimeout(me_.wait); me_.wait = setTimeout(function(){ if (me_.id) api("/api/terminal/" + me_.id + "/resize", {cols: z.cols, rows: z.rows}).catch(function(){}); }, 150); });
     me_.watch = new ResizeObserver(function(){ if (screen.offsetWidth) fit.fit(); }); me_.watch.observe(screen);
-    fit.fit(); t.focus(); listen(me_, 0);
+    tabs.push(me_); showTab(view === "terminal" ? me_ : live); listen(me_, 0);
   }
   function type(x, text){
     x.queue += text; if (x.sending || !x.id) return; x.sending = true;
@@ -483,22 +498,31 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
     fetch("/api/terminal/" + x.id + "/stream?after=" + x.position, {headers: {"X-Matrix-Token": token}, cache: "no-store", signal: ctl.signal}).then(function(r){
       if (!r.ok) throw {done: r.status === 410 || r.status === 401};
       x.position = Number(r.headers.get("X-Position")); var reader = r.body.getReader();
-      return (function pump(){ return reader.read().then(function(c){ if (c.done || g !== gen) return; failures = 0; x.position += c.value.length; x.term.write(c.value); return pump(); }); })();
+      return (function pump(){ return reader.read().then(function(c){ if (c.done || g !== gen) return; failures = 0; x.position += c.value.length; x.term.write(c.value); if (x !== live && !x.fresh) { x.fresh = true; drawTabs(); } return pump(); }); })();
     }).then(function(){ if (g === gen) listen(x, 0); }, function(e){
       if (g !== gen || !x.id) return;
       if (e.done || failures > 6) ended(x, e.done ? "The connection has ended." : "The connection to Matrix OS was lost."); else setTimeout(function(){ listen(x, failures + 1); }, 1000);
     });
   }
-  function ended(x, text){ if (!x.id) return; x.id = ""; x.state.className = "tag"; x.state.textContent = "Ended"; x.off.textContent = "Back to servers"; x.term.write("\r\n\r\n" + text + "\r\n"); x.term.options.disableStdin = true; }
-  function stopTerminal(){
-    var x = live; if (!x) return; live = null; x.watch.disconnect(); clearTimeout(x.wait);
+  function ended(x, text){ if (!x.id) return; x.id = ""; x.state.className = "tag"; x.state.textContent = "Ended"; x.off.textContent = "Close tab"; drawTabs(); x.term.write("\r\n\r\n" + text + "\r\n"); x.term.options.disableStdin = true; }
+  function stopTerminal(x){
+    var at = tabs.indexOf(x); if (at < 0) return; tabs.splice(at, 1); x.watch.disconnect(); clearTimeout(x.wait);
     if (x.id && token) fetch("/api/terminal/" + x.id + "/close", {method: "POST", headers: {"X-Matrix-Token": token, "Content-Type": "application/json"}, body: "{}", keepalive: true}).catch(function(){});
-    x.id = ""; x.term.dispose(); if (me && view === "terminal") { drawServers(); loadServers(); } else termBox.textContent = "";
+    x.id = ""; x.term.dispose(); x.pane.remove(); if (last === x) last = null;
+    if (x === live) { live = null; if (me && view === "terminal") showTab(tabs[at] || tabs[at - 1] || null); }
   }
-  function askSelection(){
-    var s = live ? live.term.getSelection().trim() : "";
-    if (!s) { alert("Select some text in the terminal first."); return; }
-    draft = "Explain this output from my server:\n\n" + s.slice(0, 2500); location.hash = "chat";
+  function latest(term){   // the last lines on the screen and above it, as they were printed
+    var b = term.buffer.active, out = [];
+    for (var i = b.baseY + b.cursorY; i >= 0 && out.length < 40; i--) {
+      var line = b.getLine(i), text = line.translateToString(true);
+      while (line.isWrapped && i > 0) { line = b.getLine(--i); text = line.translateToString(true) + text; }
+      if (text.trim() || out.length) out.unshift(text);
+    }
+    return out.join("\n").trim();
+  }
+  function askChat(x){
+    var chosen = x.term.getSelection().trim(), s = chosen ? chosen.slice(0, 2500) : latest(x.term).slice(-2500);
+    draft = "Explain this output from " + x.name + ":\n\n" + s; location.hash = "chat";
   }
   $("signin").addEventListener("submit", function(ev){
     ev.preventDefault(); var f = $("ckey").files[0], pw = $("cpass").value;
@@ -668,7 +692,7 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
         var code = pre.textContent.trim(), box = el("div.code" + (/\n/.test(code) ? "" : ".one")), bar = el("div.tools"), copy = el("button", {type: "button", on: function(){ navigator.clipboard.writeText(code).then(function(){ copy.textContent = "Copied"; setTimeout(function(){ copy.textContent = "Copy"; }, 1500); }, function(){ copy.textContent = "Select and copy"; }); }}, "Copy");
         pre.parentNode.replaceChild(box, pre); box.appendChild(pre); bar.appendChild(copy);
         // one line only, and never with Enter: the operator reads it and runs it
-        if (me.terminal && !/[\x00-\x1f\x7f]/.test(code)) bar.appendChild(el("button", {type: "button", on: function(){ if (!live || !live.id) { alert("Connect to a server in Terminal first."); return; } type(live, code); location.hash = "terminal"; }}, "Put in terminal"));
+        if (me.terminal && !/[\x00-\x1f\x7f]/.test(code)) bar.appendChild(el("button", {type: "button", on: function(){ var x = live && live.id ? live : last && last.id ? last : tabs.filter(function(t){ return t.id; })[0]; if (!x) { alert("Connect to a server in Terminal first."); return; } live = x; type(x, code); location.hash = "terminal"; }}, "Put in terminal"));
         box.appendChild(bar);
       });
       Array.prototype.forEach.call(clean.querySelectorAll("p"), function(p){ if (/^(Sources|Found in your knowledge): /.test(p.textContent) && p.querySelector("a")) p.className = "sources"; });
@@ -710,7 +734,7 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
   addEventListener("hashchange", route);
 
   function signOut(text){
-    stopTerminal();   // while the token can still close it
+    live = last = null; tabs.slice().forEach(function(t){ stopTerminal(t); });   // while the token can still close it
     token = ""; gen++; if (ctl) ctl.abort(); ctl = new AbortController(); clearInterval(timer);
     keys = {}; servers = lab = setData = null; clearTimeout(knowTimer); know = null; termBox.textContent = chatBox.textContent = knowBox.textContent = connBox.textContent = setBox.textContent = ""; chatId = ""; chats = null; ["srv", "conn"].forEach(function(d){ if ($(d).open) $(d).close(); }); $("signin").reset(); $("addserver").reset();
     me = null; data = {}; fail = {}; busy = {}; picked = detail = form = null; if ($("dlg").open) $("dlg").close();

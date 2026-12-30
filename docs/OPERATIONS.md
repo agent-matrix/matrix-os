@@ -79,6 +79,10 @@ sudo rm /etc/systemd/system/ssh-on-80.service
 sudo iptables -t nat -D PREROUTING -p tcp --dport 80 -j REDIRECT --to-ports 22
 ```
 
+## Several terminals at once
+
+Every connection opens its own tab. Switch between them freely: the others keep running, and a dot marks new output. **Servers** opens one more, up to five. **Disconnect** closes only the tab in view. **Ask the chat** sends the text you selected or, without a selection, the last 40 lines; you read the message before you send it.
+
 ## The MatrixLab sandbox
 
 **Terminal → Sandbox → Open** starts a real shell in [MatrixLab](https://huggingface.co/spaces/ruslanmv/matrixlab), away from your servers. Its files are deleted when you disconnect.
@@ -146,7 +150,7 @@ The Connectors page shows what answers the chat and how to connect assistants.
 
 1. Open Overview. "Needs attention" lists what fails.
 2. Press **Get help** next to the problem. The chat gets the status, the known facts and safe first checks, and you decide whether to send it.
-3. Run checks in Terminal, select the output and press **Ask the chat**. Nothing runs by itself: "Put in terminal" only types a command, and you press Enter.
+3. Run checks in Terminal, press **Ask the chat** (select text first to send only that). Nothing runs by itself: "Put in terminal" only types a command, and you press Enter.
 4. Before a command that changes something, make sure you know how to undo it.
 5. Afterwards, create a task for the lasting fix, so that the cause and the check are recorded.
 
