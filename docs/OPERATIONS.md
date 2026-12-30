@@ -79,6 +79,14 @@ sudo rm /etc/systemd/system/ssh-on-80.service
 sudo iptables -t nat -D PREROUTING -p tcp --dport 80 -j REDIRECT --to-ports 22
 ```
 
+## The MatrixLab sandbox
+
+**Terminal → Sandbox → Open** starts a real shell in [MatrixLab](https://huggingface.co/spaces/ruslanmv/matrixlab), away from your servers. Its files are deleted when you disconnect.
+
+It needs one shared secret, `MATRIX_LAB_KEY`, with the same value in both Spaces: Matrix OS and MatrixLab. Use at least 24 random characters. Without the key, MatrixLab is only the public demo.
+
+Don't type passwords or other keys in the sandbox. An AI agent can use the same shell and the repository tests with this key; see the [MatrixLab guide](https://github.com/agent-matrix/matrixlab/blob/master/hf/README.md).
+
 ## Use the knowledge
 
 Add a public GitHub repository, website or page under Knowledge and wait for "Ready". In Chat, leave "Use my knowledge" ticked. Press "Read again" when a source has changed. Leave very large repositories out: a source is limited to 20,000 passages.

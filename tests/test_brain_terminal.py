@@ -254,6 +254,105 @@ class TerminalTest(unittest.TestCase):
             self.assertFalse(self.call("/api/session", "owner")[1]["terminal"])
 
 
+class FakeLab(BaseHTTPRequestHandler):
+    """The shell routes of MatrixLab; repeats what it receives."""
+    protocol_version = "HTTP/1.1"
+    KEY, state = "k" * 40, {}
+
+    def log_message(self, *_):
+        pass
+
+    def answer(self, status, body, **headers):
+        self.send_response(status)
+        for name, value in {"Content-Length": len(body), **headers}.items():
+            self.send_header(name.replace("_", "-"), str(value))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        after = int(self.path.split("after=")[1].split("&")[0])
+        for _ in range(20):
+            if self.state["closed"] or len(self.state["out"]) > after:
+                break
+            time.sleep(0.02)
+        data = self.state["out"][after:]
+        if self.state["closed"] and not data:
+            return self.answer(410, b"{}")
+        return self.answer(200, data, X_Position=after)
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if self.headers["Authorization"] != "Bearer " + self.KEY:
+            return self.answer(401, b"{}")
+        self.state["calls"].append((self.path, body))
+        if self.path == "/shell":
+            self.state.update(out=b"lab$ ", closed=False)
+            return self.answer(200, b'{"id":"abc"}')
+        if self.path.endswith("/input"):
+            self.state["out"] += b"<" + body["data"].encode() + b">"
+        if self.path.endswith("/close"):
+            self.state["closed"] = True
+        return self.answer(200, b"{}")
+
+
+class SandboxTest(unittest.TestCase):
+    call, tearDown, read = gateway.BrainTest.call, gateway.BrainTest.tearDown, TerminalTest.read
+
+    def setUp(self):
+        gateway.BrainTest.setUp(self)
+        FakeLab.state.clear()
+        FakeLab.state["calls"] = []
+        self.lab = ThreadingHTTPServer(("127.0.0.1", 0), FakeLab)
+        threading.Thread(target=self.lab.serve_forever, daemon=True).start()
+        self.addCleanup(self.lab.server_close)
+        self.addCleanup(self.lab.shutdown)
+        self.env(MATRIXLAB_URL=f"http://127.0.0.1:{self.lab.server_port}", MATRIX_LAB_KEY=FakeLab.KEY)
+
+    def env(self, **values):
+        env = patch.dict(os.environ, values)
+        env.start()
+        self.addCleanup(env.stop)
+
+    def open(self, actor="owner"):
+        return self.call("/api/terminal/open", actor, {
+            "server": "matrixlab", "key": "", "password": "", "passphrase": "", "cols": 90, "rows": 30})
+
+    def test_from_open_to_close(self):
+        listed = self.call("/api/terminal/servers", "owner")[1]
+        self.assertEqual(listed["sandbox"]["name"], "MatrixLab sandbox")
+        self.assertNotIn(FakeLab.KEY, json.dumps(listed))
+        code, out = self.open()
+        self.assertEqual(code, 200, out)
+        sid = out["id"]
+        self.assertEqual(self.read(sid, until=b"$ "), b"lab$ ")
+        self.assertEqual(self.call(f"/api/terminal/{sid}/input", "owner", {"data": "h\u00e9"})[0], 200)
+        self.assertEqual(self.read(sid, after=5), "<h\u00e9>".encode())
+        self.assertEqual(self.call(f"/api/terminal/{sid}/resize", "owner", {"cols": 100, "rows": 40})[0], 200)
+        self.assertEqual(self.call(f"/api/terminal/{sid}/close", "owner", {})[0], 200)
+        self.assertEqual(self.call(f"/api/terminal/{sid}/input", "owner", {"data": "x"})[0], 410)
+        self.assertEqual([c for c in FakeLab.state["calls"] if not c[0].endswith("input")],
+                         [("/shell", {"cols": 90, "rows": 30}), ("/shell/abc/resize", {"cols": 100, "rows": 40}),
+                          ("/shell/abc/close", {})])
+
+    def test_operators_only(self):
+        for actor, code in ((None, 401), ("claude-code", 403), ("dot", 403)):
+            self.assertEqual(self.open(actor)[0], code)
+        self.assertEqual(FakeLab.state["calls"], [])
+
+    def test_clear_messages(self):
+        self.env(MATRIX_LAB_KEY="wrong")
+        code, out = self.open()
+        self.assertEqual(code, 502)
+        self.assertIn("MATRIX_LAB_KEY", out["message"])
+        self.env(MATRIX_LAB_KEY="")
+        self.assertIsNone(self.call("/api/terminal/servers", "owner")[1]["sandbox"])
+        self.assertEqual(self.open()[0], 404)
+        self.env(MATRIX_LAB_KEY="k", MATRIXLAB_URL="http://127.0.0.1:9")
+        code, out = self.open()
+        self.assertEqual(code, 503)
+        self.assertIn("asleep", out["message"])
+
+
 class ChatTest(unittest.TestCase):
     call = gateway.BrainTest.call
 
