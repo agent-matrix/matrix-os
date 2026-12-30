@@ -228,11 +228,23 @@ class Terminals:
         self.lock = threading.Lock()
         self.sessions = {}
 
-    def open(self, owner, server, key="", password="", passphrase="", cols=80, rows=24):
+    def _room(self):
         with self.lock:
             self.sessions = {k: s for k, s in self.sessions.items() if not s.closed}
             if len(self.sessions) >= MAX_SESSIONS:
                 raise TerminalError(f"{MAX_SESSIONS} terminals are open already. Disconnect one first.", 409)
+
+    def carry(self, owner, make_channel):
+        """A session over something other than SSH, such as the MatrixLab sandbox."""
+        self._room()
+        channel = make_channel()
+        session = Session(owner, channel, channel)
+        with self.lock:
+            self.sessions[session.id] = session
+        return session
+
+    def open(self, owner, server, key="", password="", passphrase="", cols=80, rows=24):
+        self._room()
         if not key and not password:
             raise TerminalError("Choose a key file or enter a password.")
         pkey = load_key(key, passphrase) if key else None

@@ -459,7 +459,7 @@ class Workspace:
 
 # This public static page contains no task body, agent identity, or service
 # secret; ledger data is fetched client-side with the operator's token.
-from . import brain_chat, brain_connectors, brain_knowledge, brain_monitor, brain_settings, brain_systems, brain_terminal  # noqa: E402
+from . import brain_chat, brain_connectors, brain_knowledge, brain_lab, brain_monitor, brain_settings, brain_systems, brain_terminal  # noqa: E402
 from .brain_ui import INDEX  # noqa: E402
 from .mcp import error as mcp_error, respond as mcp_respond  # noqa: E402
 
@@ -570,7 +570,7 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
             if not brain_terminal.available():
                 raise Rejected(404, "the terminal is switched off")
             if parts == ["servers"] and method == "GET":
-                return self.reply({"servers": workspace.servers(name)})
+                return self.reply({"servers": workspace.servers(name), "sandbox": brain_lab.entry()})
             if method == "GET" and len(parts) == 2 and parts[1] == "stream":
                 after = query.get("after", ["0"])[0]
                 if not after.isdigit():
@@ -594,6 +594,10 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
                 if not all(isinstance(body[k], str) for k in ("key", "password", "passphrase")):
                     raise Rejected(400, "invalid sign-in")
                 size = terminal_size(body)
+                if body["server"] == brain_lab.ID:
+                    if not brain_lab.entry():
+                        raise Rejected(404, "the MatrixLab sandbox is not set up")
+                    return self.reply({"id": terminals.carry(name, lambda: brain_lab.Channel(*size)).id})
                 server = workspace.server(name, body["server"])
                 session = terminals.open(name, server, body["key"], body["password"], body["passphrase"], *size)
                 workspace.used(server["id"])

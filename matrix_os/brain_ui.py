@@ -265,7 +265,7 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
 
   // views
   var VIEWS = {overview: "Overview", systems: "Systems", tasks: "Tasks", chat: "Chat", terminal: "Terminal", knowledge: "Knowledge", connectors: "Connectors", activity: "AI activity", access: "Access", settings: "Settings"};
-  var SUBS = {systems: "Every part of Matrix, checked live.", tasks: "Work for the engineers, checked by someone else.", terminal: "Work on your servers over SSH.", knowledge: "The documents the chat can look things up in.", connectors: "What answers the chat, and which assistants can work with Matrix OS.", activity: "What Matrix AI did in the last 24 hours.", access: "Who you are and what this dashboard can do.", settings: "Every service Matrix uses, and where to manage it."};
+  var SUBS = {systems: "Every part of Matrix, checked live.", tasks: "Work for the engineers, checked by someone else.", terminal: "Work on your servers, or safely in the sandbox.", knowledge: "The documents the chat can look things up in.", connectors: "What answers the chat, and which assistants can work with Matrix OS.", activity: "What Matrix AI did in the last 24 hours.", access: "Who you are and what this dashboard can do.", settings: "Every service Matrix uses, and where to manage it."};
   function wait(key){ return el("p.empty", null, fail[key] || "Loading…"); }
   function items(key){ return data[key] && !fail[key] ? data[key].items : null; }
   function serviceRow(s){ return el("div.row", null, el("div", null, el("b", null, s.name), el("small", null, s.about)), el("div.num", null, s.ms == null ? "" : dur(s.ms)), tag(s.state === "unknown" ? ["", s.detail] : STATE[s.state] || STATE.unknown)); }
@@ -423,14 +423,14 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
   }
 
   // terminal
-  var termBox = el("div.stack"), servers = null, keys = {}, live = null, adding = null, target = null;
+  var termBox = el("div.stack"), servers = null, lab = null, keys = {}, live = null, adding = null, target = null;
   function terminal(box){
     box.appendChild(termBox);
     if (!me.terminal) { termBox.textContent = ""; termBox.appendChild(el("div.panel", null, el("p.empty", null, "Only the operator can use the terminal."))); return; }
     if (live) { live.fit.fit(); live.term.focus(); } else { drawServers(); loadServers(); }
   }
-  function loadServers(){ api("/api/terminal/servers").then(function(d){ servers = d.servers; if (!live) drawServers(); }, function(e){ if (!e.stale && !live) drawServers(e.message); }); }
-  function drawServers(note){
+  function loadServers(){ api("/api/terminal/servers").then(function(d){ servers = d.servers; lab = d.sandbox; if (!live) drawServers(); }, function(e){ if (!e.stale && !live) drawServers(e.message); }); }
+  function drawServers(note, labNote){
     termBox.textContent = ""; var p = panel("Servers"); p.firstChild.appendChild(el("button", {type: "button", on: function(){ adding = null; $("srv1").hidden = false; $("srv2").hidden = true; $("ssave").textContent = "Continue"; $("smsg").textContent = ""; $("srv").showModal(); }}, "Add a server"));
     if (note || !servers) p.body.appendChild(el("p.empty", null, note || "Loading…"));
     else if (!servers.length) p.body.appendChild(el("p.empty", null, "No servers yet. Add one to connect to it."));
@@ -439,10 +439,13 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
         el("button.quiet", {type: "button", "aria-label": "Remove " + s.name, on: function(){ if (confirm("Remove " + s.name + " from this list? The server itself is not touched.")) api("/api/terminal/servers/" + s.id + "/remove", {}).then(loadServers, function(e){ if (!e.stale) drawServers(e.message); }); }}, "Remove"),
         el("button.primary", {type: "button", on: function(){ connect(s); }}, "Connect")));
     });
+    if (lab) { var b = panel("Sandbox"); b.body.appendChild(el("div.row", null, el("div", null, el("b", null, lab.name), el("small", null, "Try commands and code here, away from your servers. Its files are deleted when you disconnect."), labNote ? el("small", {role: "status"}, labNote) : null),
+      el("button.primary", {type: "button", on: function(){ connect(lab); }}, "Open"))); termBox.appendChild(b); }
     termBox.appendChild(p);
   }
   function connect(s){
     target = s; $("nmsg").textContent = "";
+    if (s.sandbox) { drawServers("", "Opening the sandbox…"); return start({key: "", password: "", passphrase: ""}); }
     if (keys[s.id]) { $("connt").textContent = "Connecting to " + s.name + "…"; $("conn").showModal(); return start(keys[s.id]); }
     $("signin").reset(); $("connt").textContent = "Connect to " + s.name; $("conn").showModal();
   }
@@ -451,7 +454,7 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
     Promise.all([need("xterm.js"), need("addon-fit.js"), need("xterm.css")]).then(function(){
       return api("/api/terminal/open", {server: s.id, key: cred.key, password: cred.password, passphrase: cred.passphrase, cols: 80, rows: 24});
     }).then(function(d){ keys[s.id] = cred; $("cgo").disabled = false; $("signin").reset(); $("conn").close(); show(s, d.id); },
-      function(e){ if (e.stale) return; delete keys[s.id]; $("cgo").disabled = false; $("connt").textContent = "Connect to " + s.name; $("nmsg").textContent = e.message; });
+      function(e){ if (e.stale) return; if (s.sandbox) { drawServers("", e.message); return; } delete keys[s.id]; $("cgo").disabled = false; $("connt").textContent = "Connect to " + s.name; $("nmsg").textContent = e.message; });
   }
   function show(s, id){
     var screen = el("div.screen"), state = el("span.tag.ok", null, "Connected"), off = el("button", {type: "button", on: function(){ if (live && live.id) stopTerminal(); else { stopTerminal(); drawServers(); loadServers(); } }}, "Disconnect");
@@ -709,7 +712,7 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
   function signOut(text){
     stopTerminal();   // while the token can still close it
     token = ""; gen++; if (ctl) ctl.abort(); ctl = new AbortController(); clearInterval(timer);
-    keys = {}; servers = setData = null; clearTimeout(knowTimer); know = null; termBox.textContent = chatBox.textContent = knowBox.textContent = connBox.textContent = setBox.textContent = ""; chatId = ""; chats = null; ["srv", "conn"].forEach(function(d){ if ($(d).open) $(d).close(); }); $("signin").reset(); $("addserver").reset();
+    keys = {}; servers = lab = setData = null; clearTimeout(knowTimer); know = null; termBox.textContent = chatBox.textContent = knowBox.textContent = connBox.textContent = setBox.textContent = ""; chatId = ""; chats = null; ["srv", "conn"].forEach(function(d){ if ($(d).open) $(d).close(); }); $("signin").reset(); $("addserver").reset();
     me = null; data = {}; fail = {}; busy = {}; picked = detail = form = null; if ($("dlg").open) $("dlg").close();
     $("create").reset(); $("view").textContent = detailBox.textContent = ""; $("app").hidden = true; $("gate").hidden = false; $("msg").textContent = text || "";
   }
