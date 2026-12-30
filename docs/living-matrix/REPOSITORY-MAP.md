@@ -2,7 +2,7 @@
 
 [Architecture](MASTER-ARCHITECTURE.md) · Proposed v1.0
 
-Read top to bottom within a wave. An ID is stable across revisions. LM-001 provides the fixture first. A listed dependency is an integration prerequisite, not authorization to modify another repository. Each row points to its own draft or a complete pending specification. Missing numbers are intentionally outside this public view.
+Read top to bottom within a wave. An ID is stable across revisions. LM-001 provides the fixture first. A listed dependency is an integration prerequisite, not authorization to modify another repository. Each row links to the repository’s own planning draft. Missing numbers are intentionally outside this public view.
 
 | ID | Wave | Repository | Responsibility | Requires | Review |
 |---|---|---|---|---|---|
@@ -20,11 +20,11 @@ Read top to bottom within a wave. An ID is stable across revisions. LM-001 provi
 | LM-033 | 1 | agent-matrix/.github | Standardize cross-repository handoffs | LM-001 | [PR 1](https://github.com/agent-matrix/.github/pull/1) |
 | LM-044 | 1 | ruslanmv/LangReplay | Replay a redacted regression independently | LM-001 | [PR 4](https://github.com/ruslanmv/LangReplay/pull/4) |
 | LM-045 | 1 | ruslanmv/ollabridge | Expose deterministic local inference routing | LM-001 | [PR 64](https://github.com/ruslanmv/ollabridge/pull/64) |
-| LM-046 | 1 | ruslanmv/hello-mcp | Calibrate the MCP health harness | LM-001 | [Pending](pending/LM-046.md) |
+| LM-046 | 1 | ruslanmv/hello-mcp | Calibrate the MCP health harness | LM-001 | [PR 1](https://github.com/ruslanmv/hello-mcp/pull/1) |
 | LM-010 | 1 | agent-matrix/matrixlab | Verify MCP behavior independently | LM-001, LM-046 | [PR 27](https://github.com/agent-matrix/matrixlab/pull/27) |
 | LM-014 | 1 | agent-matrix/matrix-hub | Expose version-specific capability evidence | LM-010, LM-015, LM-016 | [PR 40](https://github.com/agent-matrix/matrix-hub/pull/40) |
 | LM-006 | 1 | agent-matrix/matrix-ai | Ground plans in capabilities and evidence | LM-001, LM-014 | [PR 12](https://github.com/agent-matrix/matrix-ai/pull/12) |
-| LM-047 | 1 | ruslanmv/mcp-inspector-server | Test approved MCP targets reproducibly | LM-046 | [Pending](pending/LM-047.md) |
+| LM-047 | 1 | ruslanmv/mcp-inspector-server | Test approved MCP targets reproducibly | LM-046 | [PR 2](https://github.com/ruslanmv/mcp-inspector-server/pull/2) |
 | LM-005 | 2 | agent-matrix/matrix-context | Keep verified procedures separate from episodes | LM-001, LM-010 | [PR 6](https://github.com/agent-matrix/matrix-context/pull/6) |
 | LM-012 | 2 | agent-matrix/matrixlink | Delegate bounded work between agents | LM-001, LM-003, LM-004, LM-026 | [PR 2](https://github.com/agent-matrix/matrixlink/pull/2) |
 | LM-013 | 2 | agent-matrix/matrix-llm | Route inference with explicit provider policy | LM-001, LM-045 | [PR 5](https://github.com/agent-matrix/matrix-llm/pull/5) |
@@ -37,10 +37,10 @@ Read top to bottom within a wave. An ID is stable across revisions. LM-001 provi
 | LM-034 | 2 | agent-matrix/design | Specify accessible terminal chat states | LM-014 | [PR 1](https://github.com/agent-matrix/design/pull/1) |
 | LM-043 | 2 | ruslanmv/SelfRepair | Turn a reproducible failure into a repair draft | LM-010, LM-044 | [PR 25](https://github.com/ruslanmv/SelfRepair/pull/25) |
 | LM-011 | 2 | agent-matrix/matrix-maintainer | Schedule the maintained MCP pilot | LM-010, LM-015, LM-043, LM-047 | [PR 23](https://github.com/agent-matrix/matrix-maintainer/pull/23) |
-| LM-048 | 2 | ruslanmv/mcp-postgre-server | Verify a read-only database capability | LM-010, LM-015, LM-047 | [Pending](pending/LM-048.md) |
-| LM-049 | 2 | ruslanmv/gmail-mcp-server | Verify mailbox discovery without sending email | LM-010, LM-015, LM-047 | [Pending](pending/LM-049.md) |
-| LM-050 | 2 | ruslanmv/teams-mcp-server | Verify tenant-scoped Teams reads | LM-010, LM-015, LM-047 | [Pending](pending/LM-050.md) |
-| LM-051 | 2 | ruslanmv/watsonx-rag-mcp-server | Verify cited retrieval on a synthetic corpus | LM-010, LM-015, LM-047 | [Pending](pending/LM-051.md) |
+| LM-048 | 2 | ruslanmv/mcp-postgre-server | Verify a read-only database capability | LM-010, LM-015, LM-047 | [PR 2](https://github.com/ruslanmv/mcp-postgre-server/pull/2) |
+| LM-049 | 2 | ruslanmv/gmail-mcp-server | Verify mailbox discovery without sending email | LM-010, LM-015, LM-047 | [PR 1](https://github.com/ruslanmv/gmail-mcp-server/pull/1) |
+| LM-050 | 2 | ruslanmv/teams-mcp-server | Verify tenant-scoped Teams reads | LM-010, LM-015, LM-047 | [PR 6](https://github.com/ruslanmv/teams-mcp-server/pull/6) |
+| LM-051 | 2 | ruslanmv/watsonx-rag-mcp-server | Verify cited retrieval on a synthetic corpus | LM-010, LM-015, LM-047 | [PR 1](https://github.com/ruslanmv/watsonx-rag-mcp-server/pull/1) |
 | LM-021 | 3 | agent-matrix/matrix-hub-admin | Review evidence behind maintained listings | LM-011, LM-014 | [PR 10](https://github.com/agent-matrix/matrix-hub-admin/pull/10) |
 | LM-022 | 3 | agent-matrix/matrix-system | Provide a compatible system client | LM-001, LM-018 | [PR 6](https://github.com/agent-matrix/matrix-system/pull/6) |
 | LM-024 | 3 | agent-matrix/matrix-designer | Translate a customer goal into reviewable requirements | LM-023 | [PR 6](https://github.com/agent-matrix/matrix-designer/pull/6) |

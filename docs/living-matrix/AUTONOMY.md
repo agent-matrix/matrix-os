@@ -8,12 +8,12 @@ Keep indexed, eligible, recently tested and actively maintained as separate fact
 
 | Candidate | Gated experiment |
 |---|---|
-| [LM-046](pending/LM-046.md) | Calibration only. Match the exact stdio greeting and a seeded failure. |
-| [LM-047](pending/LM-047.md) | Independently inspect a controlled HTTP endpoint. |
-| [LM-048](pending/LM-048.md) | Read a synthetic PostgreSQL row with a restricted role. |
-| [LM-049](pending/LM-049.md) | Search a fake mailbox, zero sends. |
-| [LM-050](pending/LM-050.md) | List channels in a mock tenant with revoked-access cases. |
-| [LM-051](pending/LM-051.md) | Retrieve a supported passage from a synthetic corpus and abstain otherwise. |
+| [LM-046](https://github.com/ruslanmv/hello-mcp/pull/1) | Calibration only. Match the exact stdio greeting and a seeded failure. |
+| [LM-047](https://github.com/ruslanmv/mcp-inspector-server/pull/2) | Independently inspect a controlled HTTP endpoint. |
+| [LM-048](https://github.com/ruslanmv/mcp-postgre-server/pull/2) | Read a synthetic PostgreSQL row with a restricted role. |
+| [LM-049](https://github.com/ruslanmv/gmail-mcp-server/pull/1) | Search a fake mailbox, zero sends. |
+| [LM-050](https://github.com/ruslanmv/teams-mcp-server/pull/6) | List channels in a mock tenant with revoked-access cases. |
+| [LM-051](https://github.com/ruslanmv/watsonx-rag-mcp-server/pull/1) | Retrieve a supported passage from a synthetic corpus and abstain otherwise. |
 
 ## Incident policy
 

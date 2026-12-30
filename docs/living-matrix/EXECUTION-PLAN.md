@@ -14,7 +14,7 @@ The first deliverable is a contract, not all of LM-001. A dependency on LM-001 m
 | D · deliver | LM-023 → LM-024 → LM-025 → LM-041 → LM-042 | Clean offline export, tenant isolation, rollback demonstration and explicit approval boundary |
 | E · scale | LM-012 after LM-026, then LM-032 experiment | Held-out paired results, resource totals, safety outcomes and a documented stop decision |
 
-For each gate publish redacted evidence at a fixed revision. Operator sign-off is required before release. If a dependency is pending, a labeled stub may test the consumer only. A stub never closes an integration gate. The hello fixture can be read from its pinned public revision while the companion PRs wait for access.
+For each gate publish redacted evidence at a fixed revision. Operator sign-off is required before release. If a dependency is pending, a labeled stub may test the consumer only. A stub never closes an integration gate. Use the pinned public revision in [LM-046](https://github.com/ruslanmv/hello-mcp/pull/1) for the first stdio check.
 
 ## Repeatable local check
 
