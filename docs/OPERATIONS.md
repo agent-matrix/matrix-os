@@ -12,6 +12,17 @@ Full details are in the [Space guide](hf-brain-space.md).
 | Chat answers | OllaBridge when its key is set, otherwise the Matrix AI Space |
 | AI activity figures | Langfuse |
 
+## Using the overview
+
+The sidebar stays visible on desktop. On smaller screens, open the menu at the top left. Choose **Classic overview** in that same menu to switch layouts for this session. Choose **Command center** to switch back.
+
+- **System health** reports service checks. A refused probe is unverified. Check **Systems** for the separate GitHub workflow results.
+- **Decisions** lists blocked checks, repairs and tasks awaiting verification. Open a task to inspect its history. A verifier's pass leaves merge and release decisions with the owner.
+- **Agents** groups tasks by assigned engineer or verifier. The overview count covers assignments on open tasks. **Repositories** groups the targets recorded by task creators. Neither view checks online presence or live pull requests.
+- **Agent activity** shows the newest 12 events visible to you, including operator actions. Open an event for the current task. **AI activity** shows separate Langfuse metrics for operators.
+
+The task list starts with up to 100 records. A plus sign on a task or agent count means more records are available. Choose **Tasks → Load more tasks** to include the next page in the counts and groups.
+
 ## Settings of the Space
 
 Set these under Settings → Variables and secrets. The Space restarts after each change. Keep the values out of this repository.
@@ -148,7 +159,7 @@ The Connectors page shows what answers the chat and how to connect assistants.
 
 ## In an incident
 
-1. Open Overview. "Needs attention" lists what fails.
+1. Open Overview. Check **Systems** for service and workflow problems and **Needs attention** for task issues.
 2. Press **Get help** next to the problem. The chat gets the status, the known facts and safe first checks, and you decide whether to send it.
 3. Run checks in Terminal, press **Ask the chat** (select text first to send only that). Nothing runs by itself: "Put in terminal" only types a command, and you press Enter.
 4. Before a command that changes something, make sure you know how to undo it.
