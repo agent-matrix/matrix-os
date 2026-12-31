@@ -200,3 +200,29 @@ def test_terminal_is_tied_to_its_login(gateway, monkeypatch, clock, expire):
         assert gateway("/api/logout", {}, first)[0] == 200
     assert closed.wait(1)
     assert gateway(path, {}, first)[0] == 401
+
+
+def test_terminal_close_is_idempotent():
+    # The output pump, logout and the browser close request can all finish
+    # the same terminal. The transport must receive just one close.
+    class Transport:
+        def __init__(self):
+            self.closed = threading.Event()
+            self.calls = 0
+
+        def settimeout(self, seconds):
+            pass
+
+        def recv(self, size):
+            self.closed.wait(2)
+            return b""
+
+        def close(self):
+            self.calls += 1
+            self.closed.set()
+
+    transport = Transport()
+    shell = brain_server.brain_terminal.Session("one", transport, transport)
+    shell.close()
+    shell.close()
+    assert transport.calls == 1

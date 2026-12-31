@@ -182,6 +182,10 @@ class Session:
 
     def close(self):
         with self.changed:
+            # Logout, the output pump and an explicit close can race. Only
+            # one of them may tear down the SSH transport or MatrixLab shell.
+            if self.closed:
+                return
             self.closed = True
             self.changed.notify_all()
         self.transport.close()
