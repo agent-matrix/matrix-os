@@ -1,8 +1,8 @@
 """The Matrix OS dashboard, served at / by the Brain gateway.
 
 One self-contained page: no external fonts, scripts or images. The gateway
-token lives only in this page's memory (never stored) and is sent only to this
-origin in X-Matrix-Token. Every value from the server is inserted as text,
+key or password session lives only in this page's memory. Its header goes
+only to this origin. Every value from the server is inserted as text,
 never as HTML, and links are used only when they are https. Chat answers are
 Markdown: marked renders them and DOMPurify cleans the result. The terminal is
 xterm.js. Those files are served by the gateway itself from matrix_os/static.
@@ -46,7 +46,31 @@ code{font-family:var(--mono);font-size:13px;overflow-wrap:anywhere}
 /* sign in */
 #gate{min-height:100%;display:grid;place-items:center;padding:24px 16px}
 #gate form{width:100%;max-width:380px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:30px 28px;display:grid;gap:18px}
-#gate .brand{display:flex;align-items:center;gap:12px}#gate p{color:var(--muted)}
+#gate .brand{display:flex;align-items:center;gap:12px}#gate p:not(.error){color:var(--muted)}
+#gate form[data-password="true"]{max-width:410px;padding:28px clamp(16px,6vw,31px);border-radius:17px;gap:22px}
+#auth[data-password="true"] h1,#auth h2{font-size:clamp(18px,5.6vw,22px);font-weight:640;letter-spacing:-.03em}
+#auth[data-password="true"] .mark{width:32px;height:32px}
+#gateWave{height:60px;flex:1;margin:-14px calc(-1 * clamp(16px,6vw,31px)) -14px auto;pointer-events:none;color:var(--brand)}
+#methods{display:grid;grid-template-columns:1fr 1fr;gap:2px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:3px}
+#methods button{font-size:14px;padding:0 4px;color:var(--muted);background:none;border-color:transparent}
+#methods button:hover{background:var(--hover)}
+#methods button[aria-pressed=true]{color:var(--brand);background:var(--ok-bg);border-color:color-mix(in srgb,var(--brand) 22%,transparent)}
+#auth .entry{position:relative;display:flex;align-items:center;color:var(--muted)}
+#auth .entry input{width:100%;background:var(--bg);color:var(--ink);height:48px;padding-inline:42px}
+#auth .entry>svg{position:absolute;left:13px;pointer-events:none}
+#auth .entry button{position:absolute;right:2px;width:42px;height:44px;padding:0}
+#auth .entry button[aria-pressed=true]{color:var(--brand)}
+#auth .entry input::placeholder{font-size:14px;color:var(--muted)}
+#auth .primary{min-height:46px;font-size:16px}
+#auth[data-password="true"] #keyFields{min-height:172px}
+#auth label{font-size:14px}
+#auth #tokenhelp{margin-top:12px}
+@media(max-width:380px){
+  #gate form{padding:22px 16px}
+  #methods button{gap:4px;font-size:13px;min-height:44px}
+  #auth .entry input::placeholder{font-size:13px}
+  #methods .icon{width:16px}
+}
 
 /* One sidebar. It becomes a modal drawer on smaller screens. */
 #app{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100%}
@@ -216,14 +240,33 @@ details[open]>summary.os-row .disclosure{transform:rotate(180deg)}
 </head>
 <body>
 <div id="gate">
-  <form id="auth" autocomplete="off">
-    <div class="brand"><svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--brand)"/><path d="M8 23V9l8 9 8-9v14" fill="none" stroke="var(--on-brand)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><h1>Matrix OS</h1></div>
-    <p>Sign in to see and manage the Matrix systems.</p>
-    <div><label for="token">Access token</label>
-      <input type="password" id="token" spellcheck="false" autocomplete="off" aria-describedby="tokenhelp">
-      <p class="help" id="tokenhelp">Kept only while this page is open. It is never saved.</p></div>
+  <form id="auth" data-password="false" method="post">
+    <div class="brand"><svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--brand)"/><path d="M8 23V9l8 9 8-9v14" fill="none" stroke="var(--on-brand)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg><h1>Matrix OS</h1><canvas id="gateWave" aria-hidden="true" hidden></canvas></div>
+    <p id="keyIntro">Sign in to see and manage the Matrix systems.</p>
+    <h2 id="loginTitle" hidden>Sign in to your workspace</h2>
+    <div id="methods" role="group" aria-label="Sign-in method" hidden>
+      <button type="button" id="passwordMode" aria-controls="passwordFields"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m3 6 9 7 9-7"/></svg>Password</button>
+      <button type="button" id="keyMode" aria-controls="keyFields"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 7a5 5 0 0 1-6.5 4.77L11 15v3H8v3H3v-4l8.4-8.5A5 5 0 1 1 21 7Z"/><circle cx="17.5" cy="5.8" r=".7"/></svg>Access key</button>
+    </div>
+    <div id="passwordFields" class="stack" hidden>
+      <div><label for="email">Admin email</label>
+        <div class="entry"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m3 6 9 7 9-7"/></svg>
+          <input type="email" name="email" id="email" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="you@example.com" required disabled>
+        </div></div>
+      <div><label for="password">Password</label>
+        <div class="entry"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="12" rx="2.8"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v2"/></svg>
+          <input type="password" name="password" id="password" autocomplete="current-password" spellcheck="false" autocapitalize="none" placeholder="Matrix OS password" required disabled>
+          <button type="button" class="quiet" id="togglePassword" aria-label="Show password" aria-pressed="false" aria-controls="password"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12S6 5 12 5s10 7 10 7-4 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+        </div></div>
+    </div>
+    <div id="keyFields"><label for="token">Access key</label>
+      <div class="entry"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 7a5 5 0 0 1-6.5 4.77L11 15v3H8v3H3v-4l8.4-8.5A5 5 0 1 1 21 7Z"/><circle cx="17.5" cy="5.8" r=".7"/></svg>
+        <input type="password" id="token" spellcheck="false" autocapitalize="none" autocomplete="off" aria-describedby="tokenhelp" placeholder="Paste your access key">
+        <button type="button" class="quiet" id="toggleToken" aria-label="Show access key" aria-pressed="false" aria-controls="token"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12S6 5 12 5s10 7 10 7-4 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+      </div>
+      <p class="help" id="tokenhelp">Use your existing Matrix OS key. Your role and permissions stay the same.</p></div>
     <p class="error" id="msg" role="alert"></p>
-    <button type="submit" class="primary">Sign in</button>
+    <button type="submit" id="loginButton" class="primary">Sign in<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
   </form>
 </div>
 
@@ -338,16 +381,39 @@ details[open]>summary.os-row .disclosure{transform:rotate(180deg)}
 
   // One session: signing out or in again aborts its requests, and an answer
   // that arrives for an older session is dropped.
-  var token = "", gen = 0, ctl = null, me = null, timer = null, view = "overview", filter = "open", picked = null, detail = null, detailSeq = 0, form = null,
+  var token = "", session = "", gen = 0, ctl = null, me = null, timer = null, view = "overview", filter = "open", picked = null, detail = null, detailSeq = 0, form = null,
     detailBox = el("section.panel", {id: "detail"});   // one element for the whole session, so a redraw keeps a half-filled form
   var data = {}, fail = {}, busy = {};
+  // Report each user interaction at most once. Polling, terminal output and
+  // returning to a background tab never keep an idle session alive on their own.
+  var interacted = false;
+  ["pointerdown", "keydown", "wheel", "touchstart"].forEach(function(event){
+    addEventListener(event, function(ev){ if (session && ev.isTrusted) interacted = true; }, {capture: true, passive: true});
+  });
+  function authHeaders(){
+    if (!session) return token ? {"X-Matrix-Token": token} : {};
+    var headers = {"X-Matrix-Session": session};
+    if (interacted) { headers["X-Matrix-Activity"] = "1"; interacted = false; }
+    return headers;
+  }
+  function closeRequest(path){
+    var headers = authHeaders();
+    headers["Content-Type"] = "application/json";
+    fetch(path, {method: "POST", headers: headers, body: "{}", keepalive: true, redirect: "error"}).catch(function(){});
+  }
+  function unauthorized(){
+    signOut(session ? "Your session has expired. Sign in again." : "Your access key was not accepted.");
+  }
   function api(path, body){
-    var g = gen, opt = {headers: {"X-Matrix-Token": token}, cache: "no-store", signal: ctl.signal};
+    var g = gen, login = path === "/api/login";
+    var opt = {headers: login ? {} : authHeaders(), cache: "no-store", signal: ctl.signal, redirect: "error"};
     if (body) { opt.method = "POST"; opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(body); }
     return fetch(path, opt).then(function(r){
       return r.json().catch(function(){ return {}; }).then(function(d){
         if (g !== gen) throw {stale: true};
-        if (r.status === 401) { signOut("Your access token was not accepted."); throw {stale: true}; }
+        if (login && !r.ok) throw new Error(r.status === 429 ? "Too many attempts. Try again later." :
+          r.status === 503 ? "Password sign-in is unavailable. Use your access key." : "Email or password not accepted.");
+        if (r.status === 401) { unauthorized(); throw {stale: true}; }
         if (!r.ok) throw new Error(d.message ? d.message : r.status === 503 ? "The task record can't be reached right now. Try again in a minute." : r.status === 403 ? "Your role can't do this." : r.status === 409 ? "The task has changed. Refresh and try again." : "The request failed (" + r.status + ").");
         return d;
       });
@@ -513,12 +579,24 @@ details[open]>summary.os-row .disclosure{transform:rotate(180deg)}
   // Draw the decorative wave locally only on size changes. Reuse its bitmap
   // across refreshes and keep every status readable without the canvas.
   var wave = el("canvas", {"aria-hidden": "true"});
-  function paintWave(){
-    var w = wave.clientWidth, h = wave.clientHeight, ratio = Math.min(devicePixelRatio, 2);
-    if (!w || !h || (wave.width === Math.round(w * ratio) && wave.height === Math.round(h * ratio))) return;
-    wave.width = Math.round(w * ratio); wave.height = Math.round(h * ratio);
-    var c = wave.getContext("2d"); if (!c) return;
+  function paintWave(canvas){
+    var w = canvas.clientWidth, h = canvas.clientHeight, ratio = Math.min(devicePixelRatio, 2);
+    if (!w || !h || (canvas.width === Math.round(w * ratio) && canvas.height === Math.round(h * ratio))) return;
+    canvas.width = Math.round(w * ratio); canvas.height = Math.round(h * ratio);
+    var c = canvas.getContext("2d"); if (!c) return;
     c.scale(ratio, ratio);
+    if (canvas === $("gateWave")) {
+      c.fillStyle = getComputedStyle(canvas).color;
+      for (let i = 0; i < w; i += 3) {
+        const x = i / w;
+        c.globalAlpha = .68 * x;
+        for (let j = 0; j < 12; j++) {
+          const t = j / 11, y = h/2 + Math.sin(x*7+t*1.6)*15 + (t-.5)*(15+11*Math.cos(x*10));
+          c.fillRect(i, y, 1.3, 1.3);
+        }
+      }
+      return;
+    }
     var glow = c.createRadialGradient(w*.79, h*.6, 0, w*.79, h*.6, w*.34);
     glow.addColorStop(0, "#1ede8330"); glow.addColorStop(1, "#0d472800");
     c.fillStyle = glow; c.fillRect(0, 0, w, h);
@@ -540,7 +618,9 @@ details[open]>summary.os-row .disclosure{transform:rotate(180deg)}
       c.fillStyle = "rgba(114,255,167," + u*.36 + ")"; c.fillRect(left+u*span, v*h, 1.3, 1.3);
     }
   }
-  new ResizeObserver(paintWave).observe(wave);
+  var waveSizes = new ResizeObserver(function(entries){ entries.forEach(function(e){ paintWave(e.target); }); });
+  waveSizes.observe(wave);
+  waveSizes.observe($("gateWave"));
 
   function serviceHealth(sv){
     if (!sv && !fail.services) return ["", "Checking services…", "Waiting for service checks."];
@@ -858,8 +938,9 @@ details[open]>summary.os-row .disclosure{transform:rotate(180deg)}
     $("signin").reset(); $("connt").textContent = "Connect to " + s.name; $("conn").showModal();
   }
   function start(cred){
-    var s = target; $("cgo").disabled = true; $("nmsg").textContent = "";
+    var s = target, g = gen; $("cgo").disabled = true; $("nmsg").textContent = "";
     Promise.all([need("xterm.js"), need("addon-fit.js"), need("xterm.css")]).then(function(){
+      if (g !== gen) throw {stale: true};
       return api("/api/terminal/open", {server: s.id, key: cred.key, password: cred.password, passphrase: cred.passphrase, cols: 80, rows: 24});
     }).then(function(d){ keys[s.id] = cred; $("cgo").disabled = false; $("signin").reset(); $("conn").close(); show(s, d.id); },
       function(e){ if (e.stale) return; if (s.sandbox) { drawServers("", e.message); return; } delete keys[s.id]; $("cgo").disabled = false; $("connt").textContent = "Connect to " + s.name; $("nmsg").textContent = e.message; });
@@ -888,8 +969,10 @@ details[open]>summary.os-row .disclosure{transform:rotate(180deg)}
   }
   function listen(x, failures){
     var g = gen; if (!x.id) return;
-    fetch("/api/terminal/" + x.id + "/stream?after=" + x.position, {headers: {"X-Matrix-Token": token}, cache: "no-store", signal: ctl.signal}).then(function(r){
-      if (!r.ok) throw {done: r.status === 410 || r.status === 401};
+    fetch("/api/terminal/" + x.id + "/stream?after=" + x.position, {headers: authHeaders(), cache: "no-store", signal: ctl.signal, redirect: "error"}).then(function(r){
+      if (g !== gen || !x.id) return;
+      if (r.status === 401) { unauthorized(); return; }
+      if (!r.ok) throw {done: r.status === 410};
       x.position = Number(r.headers.get("X-Position")); var reader = r.body.getReader();
       return (function pump(){ return reader.read().then(function(c){ if (c.done || g !== gen) return; failures = 0; x.position += c.value.length; x.term.write(c.value); if (x !== live && !x.fresh) { x.fresh = true; drawTabs(); } return pump(); }); })();
     }).then(function(){ if (g === gen) listen(x, 0); }, function(e){
@@ -900,7 +983,7 @@ details[open]>summary.os-row .disclosure{transform:rotate(180deg)}
   function ended(x, text){ if (!x.id) return; x.id = ""; x.state.className = "tag"; x.state.textContent = "Ended"; x.off.textContent = "Close tab"; drawTabs(); x.term.write("\r\n\r\n" + text + "\r\n"); x.term.options.disableStdin = true; }
   function stopTerminal(x){
     var at = tabs.indexOf(x); if (at < 0) return; tabs.splice(at, 1); x.watch.disconnect(); clearTimeout(x.wait);
-    if (x.id && token) fetch("/api/terminal/" + x.id + "/close", {method: "POST", headers: {"X-Matrix-Token": token, "Content-Type": "application/json"}, body: "{}", keepalive: true}).catch(function(){});
+    if (x.id && (token || session)) closeRequest("/api/terminal/" + x.id + "/close");
     x.id = ""; x.term.dispose(); x.pane.remove(); if (last === x) last = null;
     if (x === live) { live = null; if (me && view === "terminal") showTab(tabs[at] || tabs[at - 1] || null); }
   }
@@ -918,10 +1001,10 @@ details[open]>summary.os-row .disclosure{transform:rotate(180deg)}
     draft = "Explain this output from " + x.name + ":\n\n" + s; location.hash = "chat";
   }
   $("signin").addEventListener("submit", function(ev){
-    ev.preventDefault(); var f = $("ckey").files[0], pw = $("cpass").value;
+    ev.preventDefault(); var f = $("ckey").files[0], pw = $("cpass").value, g = gen;
     if (!f && !pw) { $("nmsg").textContent = "Choose your key file."; return; }
     if (f && f.size > 16000) { $("nmsg").textContent = "That file is too large to be a private key."; return; }
-    (f ? f.text() : Promise.resolve("")).then(function(k){ start({key: k, password: pw, passphrase: $("cphrase").value}); });
+    (f ? f.text() : Promise.resolve("")).then(function(k){ if (g === gen) start({key: k, password: pw, passphrase: $("cphrase").value}); });
   });
   $("addserver").addEventListener("submit", function(ev){
     ev.preventDefault(); var b = {host: $("shost").value.trim(), port: Number($("sport").value)}, go = $("ssave"); go.disabled = true; $("smsg").textContent = "";
@@ -986,7 +1069,9 @@ details[open]>summary.os-row .disclosure{transform:rotate(180deg)}
     a.body.appendChild(row("OllaBridge", o.configured ? "Answers your chat. " + o.detail + "." : "Add its key as a secret named OLLABRIDGE_API_KEY in the Space's settings.",
       o.configured ? tag([o.ok ? "ok" : "bad", o.ok ? "Connected" : "Problem"]) : d.settings_url ? link(d.settings_url, "Open settings", ".btn") : tag(["", "Not connected"])));
     a.body.appendChild(row("Matrix AI", o.configured ? "Answers when OllaBridge can't." : "Answers your chat.", tag(["ok", o.configured ? "Backup" : "Ready"])));
+    if (session) b.body.appendChild(el("p.notice", null, "Sign in with your operator access key to view connector credentials."));
     [["Claude Code", "Works on your projects, sees status and tasks, and reports finished work."], ["Claude app", "The same tools in Claude on the web or desktop."]].forEach(function(x){
+      if (session) { b.body.appendChild(row(x[0], x[1], tag(["", "Access key required"]))); return; }
       var area = el("div", {style: "grid-column:1/-1;min-width:0"}), r = row(x[0], x[1], el("button", {type: "button", "aria-label": "Connect " + x[0], on: function(){ if (area.firstChild) area.textContent = ""; else connectAssistant(area, d, x[0]); }}, "Connect"));
       r.appendChild(area); b.body.appendChild(r);
     });
@@ -1128,26 +1213,84 @@ details[open]>summary.os-row .disclosure{transform:rotate(180deg)}
       scrollTo(0, 0); } }
   addEventListener("hashchange", route);
 
+  var passwords = $("auth").dataset.password === "true";
+  var secureLogin = location.protocol === "https:" || ["localhost", "127.0.0.1"].includes(location.hostname);
+  function clearSecrets(){
+    ["togglePassword", "toggleToken"].forEach(function(id){
+      var button = $(id), field = $(button.getAttribute("aria-controls"));
+      field.value = ""; field.type = "password"; button.setAttribute("aria-pressed", "false");
+    });
+  }
+  function loginMode(usePassword){
+    clearSecrets();
+    if (!usePassword) $("email").value = "";
+    $("msg").textContent = "";
+    $("passwordMode").setAttribute("aria-pressed", String(usePassword));
+    $("keyMode").setAttribute("aria-pressed", String(!usePassword));
+    $("email").disabled = $("password").disabled = $("passwordFields").hidden = !usePassword;
+    $("token").disabled = $("keyFields").hidden = usePassword;
+    $(usePassword ? "email" : "token").focus();
+  }
+  function loginBusy(pending){
+    $("passwordMode").disabled = pending || !secureLogin;
+    $("keyMode").disabled = $("loginButton").disabled = pending;
+    $("loginButton").firstChild.nodeValue = pending ? "Signing in…" : "Sign in";
+  }
+  $("passwordMode").addEventListener("click", function(){ loginMode(true); });
+  $("keyMode").addEventListener("click", function(){ loginMode(false); });
+  ["togglePassword", "toggleToken"].forEach(function(id){
+    var button = $(id), field = $(button.getAttribute("aria-controls"));
+    button.addEventListener("click", function(){
+      var show = field.type === "password";
+      field.type = show ? "text" : "password"; button.setAttribute("aria-pressed", String(show));
+    });
+  });
   function signOut(text){
-    live = last = null; tabs.slice().forEach(function(t){ stopTerminal(t); });   // while the token can still close it
-    token = ""; gen++; if (ctl) ctl.abort(); ctl = new AbortController(); clearInterval(timer);
+    live = last = null; tabs.slice().forEach(function(t){ stopTerminal(t); });
+    if (session) closeRequest("/api/logout");
+    token = session = ""; interacted = false; gen++; if (ctl) ctl.abort(); ctl = new AbortController(); clearInterval(timer);
+    clearSecrets(); loginBusy(false);
+    adding = target = null; home.textContent = draft = ""; asking = false; chatSeq++;
     keys = {}; servers = lab = setData = null; clearTimeout(knowTimer); know = null; termBox.textContent = chatBox.textContent = knowBox.textContent = connBox.textContent = setBox.textContent = ""; chatId = ""; chats = null; ["srv", "conn"].forEach(function(d){ if ($(d).open) $(d).close(); }); $("signin").reset(); $("addserver").reset();
     drawer(false); taskPages = 1; filter = "open"; detailSeq++;
     $("me").textContent = $("role").textContent = "";
     me = null; data = {}; fail = {}; busy = {}; picked = detail = form = null; if ($("dlg").open) $("dlg").close();
     $("create").reset(); $("view").textContent = detailBox.textContent = ""; $("app").hidden = true; $("gate").hidden = false; $("msg").textContent = text || "";
+    if (text) $($("passwordFields").hidden ? "token" : "email").focus();
   }
-  $("auth").addEventListener("submit", function(ev){
-    ev.preventDefault(); var t = $("token").value.trim(); $("token").value = ""; signOut("");
-    if (!t) { $("msg").textContent = "Paste your access token first."; return; }
-    token = t; $("msg").textContent = "";
-    api("/api/session").then(function(s){
+  $("auth").addEventListener("submit", async function(ev){
+    ev.preventDefault();
+    if ($("loginButton").disabled || me) return;
+    var usePassword = !$("passwordFields").hidden;
+    var request = usePassword ? {email: $("email").value.trim(), password: $("password").value} : null;
+    var key = usePassword ? "" : $("token").value.trim();
+    signOut("");
+    if (usePassword && (!passwords || !secureLogin)) { $("msg").textContent = "Password sign-in requires HTTPS."; return; }
+    if (!usePassword && !key) { $("msg").textContent = "Paste your access key first."; return; }
+    loginBusy(true);
+    var attempt = gen;
+    try {
+      if (usePassword) {
+        var result = await api("/api/login", request);
+        if (attempt !== gen) return;
+        if (typeof result.session !== "string" || !result.session) throw new Error("Unable to start a session.");
+        session = result.session;
+      } else token = key;
+      var s = await api("/api/session");
+      if (attempt !== gen) return;
+      $("auth").reset(); clearSecrets();
       me = s; $("me").textContent = s.name; $("role").textContent = s.role.charAt(0).toUpperCase() + s.role.slice(1);
       $("nav-terminal").hidden = !s.terminal; $("nav-settings").hidden = $("nav-connectors").hidden = $("nav-knowledge").hidden = s.role !== "operator"; $("sport").defaultValue = s.ssh_port || 22; $("porthelp").hidden = !s.ssh_port || s.ssh_port === 22; $("gate").hidden = true; $("app").hidden = false; route(); refresh();
       timer = setInterval(function(){ if (!document.hidden) refresh(); }, 60000);
-    }).catch(function(e){ if (!e.stale) $("msg").textContent = e.message; });
+    } catch (e) {
+      if (attempt === gen && !e.stale) signOut(e.message);
+    } finally { if (attempt === gen) loginBusy(false); }
   });
-  $("out").addEventListener("click", function(){ signOut("You are signed out."); $("token").focus(); });
+  $("out").addEventListener("click", function(){ signOut("You are signed out."); });
+  addEventListener("pagehide", function(){ signOut(""); $("auth").reset(); });
+  document.addEventListener("visibilitychange", function(){
+    if (!document.hidden && me && session) api("/api/session").catch(function(){});
+  });
   $("refresh").addEventListener("click", refresh);
 
   var prepared = once("create"), newId = "", newFor = "";
@@ -1165,7 +1308,14 @@ details[open]>summary.os-row .disclosure{transform:rotate(180deg)}
     api("/v1/tasks", prepared(b)).then(function(){ $("save").disabled = false; $("dlg").close(); $("create").reset(); newFor = ""; filter = "open"; pick(b.id); location.hash = "tasks"; refresh(true); },
       function(e){ if (e.stale) return; $("save").disabled = false; $("cmsg").textContent = e.message; });
   });
-  ctl = new AbortController(); route(); $("token").focus();
+  ctl = new AbortController(); route();
+  $("keyIntro").hidden = passwords;
+  $("methods").hidden = $("loginTitle").hidden = $("gateWave").hidden = !passwords;
+  loginMode(passwords && secureLogin);
+  if (passwords && !secureLogin) {
+    $("passwordMode").disabled = true;
+    $("msg").textContent = "Password sign-in requires HTTPS.";
+  }
 })();
 </script>
 </body>

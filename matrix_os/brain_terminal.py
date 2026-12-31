@@ -182,6 +182,10 @@ class Session:
 
     def close(self):
         with self.changed:
+            # Logout, the output pump and an explicit close can race. Only
+            # one of them may tear down the SSH transport or MatrixLab shell.
+            if self.closed:
+                return
             self.closed = True
             self.changed.notify_all()
         self.transport.close()
@@ -280,8 +284,18 @@ class Terminals:
             self.sessions[session.id] = session
         return session
 
+    def disconnect(self, owner):
+        """Detach this login's terminals immediately. Network teardown can block."""
+        with self.lock:
+            owned = [s for s in self.sessions.values() if s.owner == owner]
+            for session in owned:
+                del self.sessions[session.id]
+        for session in owned:
+            threading.Thread(target=session.close, daemon=True).start()
+
     def get(self, owner, session_id):
-        session = self.sessions.get(session_id)
+        with self.lock:
+            session = self.sessions.get(session_id)
         if session is None or session.owner != owner:
             raise TerminalError("This terminal is closed.", 410)
         return session
