@@ -36,7 +36,9 @@ Human operator -> Matrix OS Brain ledger -> assigned engineer (Claude Code)
 
 ## Run locally (no deployment)
 
-Python 3.10+; gateway uses standard library only.
+Use Python 3.10 or later. The key-only gateway can run without optional
+dependencies. Password sign-in requires PyNaCl, included in the Docker
+image and the `terminal` and `dev` extras.
 
 ```bash
 python -m unittest discover -s tests -p test_brain_server.py -v
@@ -45,11 +47,17 @@ python -m pytest -q
 python -m matrix_os.brain_server
 ```
 
-Open `http://127.0.0.1:7860`; `GET /api/health` returns `locked` with no identities. Only the sign-in page and the health route are public. HTTP has no direct kernel execution or approval endpoint. The original CLI and local developer console are unchanged; **do not expose the local console remotely**.
+Open `http://127.0.0.1:7860`. With no identities, `GET /api/health` returns
+`locked`. The sign-in page, static assets and health route are public.
+The optional login route accepts credentials. HTTP has no direct kernel
+execution or approval endpoint. The original CLI and local developer console
+are unchanged. **Do not expose the local console remotely.**
 
 ### The dashboard
 
-The page at `/` is the admin dashboard. Sign in with a gateway token; it is kept in the page's memory only.
+The page at `/` is the admin dashboard. Use an access key or enable
+[operator password sign-in](OPERATIONS.md#operator-sign-in). The page holds
+the access key or temporary session in memory only.
 
 | Section | Shows | You can |
 |---|---|---|
@@ -104,6 +112,30 @@ For private deployment, the operator generates distinct random high-entropy cred
 ```
 
 Add Codex as another separate verifier identity if needed. Store only each participant's own scoped credential in its approved credential manager, or use its existing authorized GitHub connection instead. Never paste secrets into a chat, repo, browser URL or command history. Rotations require reconfiguration/restart. The gateway supports one trust domain and a single SQLite writer service, not multi-tenant production RBAC.
+
+### Password sessions
+
+Keep the gateway behind private HTTPS ingress. Plain HTTP is for a trusted
+loopback preview only. The login form sends JSON to `POST /api/login` over
+the same origin. The server verifies the configured email and salted Argon2id
+hash, then maps the login to an existing operator. There is no registration,
+default password, automatic role assignment or email reset route.
+
+- Login verifies one password at a time. Five failed attempts in a rolling
+  minute temporarily block password sign-in across the process. Access keys
+  remain independent.
+- Each login gets a random, revocable session in `X-Matrix-Session`. The
+  gateway keeps only a digest in memory. Background polling and streamed
+  output do not extend the idle deadline. The server expires inactive
+  sessions after 15 minutes and all sessions after eight hours. A new login
+  beyond 16 sessions evicts the least recently active session.
+- `POST /api/logout` with the session header and an empty JSON object revokes
+  that login and disconnects its live terminals. A restart clears sessions.
+  Run one gateway process per Space. Multiple replicas would require shared
+  session and rate-limit state.
+- Password sessions cannot request connector keys or call `/mcp`. The
+  dashboard uses one Matrix credential header at a time. A rejected session
+  never falls back to the bearer header used by private Space ingress.
 
 ### API example (JSON request bodies, gateway credential via approved client)
 

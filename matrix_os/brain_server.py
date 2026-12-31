@@ -19,7 +19,8 @@ import sqlite3
 import threading
 from contextlib import contextmanager
 
-from . import libsql_http
+from . import brain_auth, libsql_http
+from .brain_sessions import DashboardSessions
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
@@ -470,7 +471,7 @@ class Workspace:
 
 
 # This public static page contains no task body, agent identity, or service
-# secret; ledger data is fetched client-side with the operator's token.
+# secret; ledger data is fetched client-side with an access key or a short-lived login.
 from . import brain_chat, brain_connectors, brain_knowledge, brain_lab, brain_monitor, brain_settings, brain_systems, brain_terminal  # noqa: E402
 from .brain_ui import INDEX  # noqa: E402
 from .mcp import error as mcp_error, respond as mcp_respond  # noqa: E402
@@ -498,6 +499,18 @@ HTML_HEADERS = {
 def make_server(identities, ledger, host="127.0.0.1", port=7860):
     knowledge, terminals = brain_knowledge.Engine(ledger), brain_terminal.Terminals()
     workspace = Workspace(ledger, knowledge)
+    admin = brain_auth.AdminLogin(identities)
+    sessions = DashboardSessions(terminals.disconnect)
+    # This flag is outside the hash-pinned script. Never render operator details.
+    index = INDEX.replace('data-password="false"', 'data-password="true"', 1) if admin.enabled else INDEX
+
+    class Gateway(ThreadingHTTPServer):
+        def service_actions(self):
+            sessions.sweep()
+
+        def server_close(self):
+            sessions.sweep(shutdown=True)
+            super().server_close()
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, fmt, *args):
@@ -523,6 +536,38 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
             self.send_header("Connection", "close")
             self.end_headers()
             self.wfile.write(data)
+
+        def actor(self, *, key_only=False):
+            # HF may need the Authorization header for its own private Space
+            # credentials. A bad session must never fall back to another key.
+            self.session_key = None
+            if "X-Matrix-Session" not in self.headers:
+                return identities.authenticate(self.headers.get("Authorization"),
+                                               self.headers.get("X-Matrix-Token"))
+            if key_only:
+                raise Rejected(403, "an access key is required")
+            if "X-Matrix-Token" in self.headers or len(self.headers.get_all("X-Matrix-Session")) != 1:
+                raise Rejected(401, "authentication required")
+            self.session_key = sessions.digest(self.headers["X-Matrix-Session"])
+            actor = sessions.resolve(self.session_key, activity=self.headers.get("X-Matrix-Activity") == "1")
+            if not actor:
+                raise Rejected(401, "sign in again")
+            return actor
+
+        def login(self):
+            if not admin.enabled:
+                raise Rejected(404, "not found")
+            if "X-Matrix-Session" in self.headers or "X-Matrix-Token" in self.headers:
+                raise Rejected(400, "use one sign-in method")
+            body = self.request_body()
+            fields(body, {"email", "password"})
+            try:
+                actor = admin.authenticate(body["email"], body["password"])
+            except brain_auth.LoginThrottled:
+                raise Rejected(429, "try again in a minute") from None
+            if not actor:
+                raise Rejected(401, "sign-in failed")
+            return self.reply({"session": sessions.issue(actor)})
 
         def request_body(self):
             if self.headers.get("Transfer-Encoding"):
@@ -566,6 +611,8 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
             self.wfile.flush()
 
             def write(chunk):
+                if self.session_key is not None and not sessions.resolve(self.session_key):
+                    raise OSError("session ended")
                 self.wfile.write(chunk)
                 self.wfile.flush()
             try:
@@ -575,19 +622,21 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
 
         def terminal(self, method, parts, query):
             """/api/terminal/...: operators only."""
-            name, role = identities.authenticate(self.headers.get("Authorization"),
-                                                 self.headers.get("X-Matrix-Token"))
+            name, role = self.actor()
             if role != "operator":
                 raise Rejected(403, "the terminal is restricted to operators")
             if not brain_terminal.available():
                 raise Rejected(404, "the terminal is switched off")
+            # Saved host records belong to the operator. Live shells belong to
+            # this specific login, even across concurrent tabs of the same user.
+            owner = self.session_key if self.session_key is not None else name
             if parts == ["servers"] and method == "GET":
                 return self.reply({"servers": workspace.servers(name), "sandbox": brain_lab.entry()})
             if method == "GET" and len(parts) == 2 and parts[1] == "stream":
                 after = query.get("after", ["0"])[0]
                 if not after.isdigit():
                     raise Rejected(400, "invalid position")
-                session = terminals.get(name, parts[0])
+                session = terminals.get(owner, parts[0])
                 if session.closed and int(after) >= session.start + len(session.data):
                     raise Rejected(410, "closed")
                 return self.stream(session, int(after))
@@ -609,13 +658,19 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
                 if body["server"] == brain_lab.ID:
                     if not brain_lab.entry():
                         raise Rejected(404, "the MatrixLab sandbox is not set up")
-                    return self.reply({"id": terminals.carry(name, lambda: brain_lab.Channel(*size)).id})
-                server = workspace.server(name, body["server"])
-                session = terminals.open(name, server, body["key"], body["password"], body["passphrase"], *size)
-                workspace.used(server["id"])
+                    session = terminals.carry(owner, lambda: brain_lab.Channel(*size))
+                else:
+                    server = workspace.server(name, body["server"])
+                    session = terminals.open(owner, server, body["key"], body["password"], body["passphrase"], *size)
+                # The login may have ended while connecting to the remote host.
+                if self.session_key is not None and not sessions.resolve(self.session_key):
+                    terminals.disconnect(owner)
+                    raise Rejected(401, "sign in again")
+                if body["server"] != brain_lab.ID:
+                    workspace.used(server["id"])
                 return self.reply({"id": session.id})
             if len(parts) == 2:
-                session = terminals.get(name, parts[0])
+                session = terminals.get(owner, parts[0])
                 if parts[1] == "input":
                     fields(body, {"data"})
                     if not isinstance(body["data"], str):
@@ -633,8 +688,7 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
 
         def chat(self, method, parts):
             """/api/chat/...: everyone with a token, own chats only."""
-            name, _role = identities.authenticate(self.headers.get("Authorization"),
-                                                  self.headers.get("X-Matrix-Token"))
+            name, _role = self.actor()
             if method == "GET" and not parts:
                 return self.reply({"chats": workspace.chats(name)})
             if method == "GET" and len(parts) == 1:
@@ -648,8 +702,7 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
 
         def knowledge(self, method, parts):
             """/api/knowledge/...: everyone with a token can search, operators manage."""
-            _name, role = identities.authenticate(self.headers.get("Authorization"),
-                                                  self.headers.get("X-Matrix-Token"))
+            _name, role = self.actor()
             if role != "operator" and parts != ["search"]:
                 raise Rejected(403, "the knowledge engine is restricted to operators")
             if method == "GET" and not parts:
@@ -671,7 +724,7 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
             """/mcp: AI assistants, with the same tokens and roles as people."""
             if self.headers.get("Origin"):   # assistants call from a server or a program, never from a web page
                 raise Rejected(403, "browser requests are not accepted here")
-            actor = identities.authenticate(self.headers.get("Authorization"), self.headers.get("X-Matrix-Token"))
+            actor = self.actor(key_only=True)
             if method != "POST":
                 raise Rejected(405, "send messages with POST")
             message = self.request_body()
@@ -688,9 +741,22 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
             parsed = urlsplit(self.path)
             path = parsed.path
             if method == "GET" and path in ("/", "/monitor"):  # /monitor opens the Activity view
-                return self.reply(INDEX, content_type="text/html; charset=utf-8")
+                return self.reply(index, content_type="text/html; charset=utf-8")
             if method == "GET" and path.startswith("/static/") and path[8:] in STATIC_FILES:
                 return self.static(path[8:])
+            if path in ("/api/login", "/api/logout"):
+                if method != "POST":
+                    raise Rejected(405, "use POST")
+                if parsed.query or self.headers.get("Sec-Fetch-Site", "same-origin") != "same-origin":
+                    raise Rejected(403, "same-origin request required")
+                if path == "/api/login":
+                    return self.login()
+                self.actor()
+                if self.session_key is None:
+                    raise Rejected(400, "session required")
+                fields(self.request_body(), set())
+                sessions.revoke(self.session_key)
+                return self.reply({"ok": True})
             if path.startswith("/api/terminal/"):
                 return self.terminal(method, path.split("/")[3:], parse_qs(parsed.query))
             if path == "/mcp":
@@ -701,8 +767,7 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
                 return self.chat(method, path.split("/")[3:])
             if method == "GET" and path in ("/api/session", "/api/services", "/api/workflows",
                                              "/api/task-activity"):
-                name, role = identities.authenticate(self.headers.get("Authorization"),
-                                                     self.headers.get("X-Matrix-Token"))
+                name, role = self.actor()
                 if path == "/api/task-activity":
                     return self.reply(ledger.task_activity((name, role)))
                 if path == "/api/services":
@@ -719,8 +784,7 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
                                          for r in ("engineer", "verifier")}
                 return self.reply(session)
             if path in ("/api/connectors", "/api/connectors/access"):
-                _name, role = identities.authenticate(self.headers.get("Authorization"),
-                                                      self.headers.get("X-Matrix-Token"))
+                _name, role = self.actor(key_only=path == "/api/connectors/access")
                 if role != "operator":
                     raise Rejected(403, "connectors are restricted to operators")
                 if (method == "GET") != (path == "/api/connectors"):
@@ -730,7 +794,7 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
                     return self.reply(brain_connectors.access(identities))
                 return self.reply(brain_connectors.overview())
             if method == "GET" and path == "/api/settings":
-                actor = identities.authenticate(self.headers.get("Authorization"), self.headers.get("X-Matrix-Token"))
+                actor = self.actor()
                 if actor[1] != "operator":
                     raise Rejected(403, "settings are restricted to operators")
 
@@ -743,8 +807,7 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
                 return self.reply(brain_settings.overview(database_works))
             if method == "GET" and path == "/api/monitor":
                 # Project-wide telemetry: operators only.
-                _name, role = identities.authenticate(self.headers.get("Authorization"),
-                                                      self.headers.get("X-Matrix-Token"))
+                _name, role = self.actor()
                 if role != "operator":
                     raise Rejected(403, "monitor is restricted to operators")
                 return self.reply(brain_monitor.snapshot())
@@ -754,8 +817,7 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
                                    "execution_enabled": False})
             # Explicit route allowlist. Do not mount Matrix OS's local /api/run.
             if path == "/v1/tasks" or path.startswith("/v1/tasks/"):
-                actor = identities.authenticate(self.headers.get("Authorization"),
-                                                self.headers.get("X-Matrix-Token"))
+                actor = self.actor()
                 if path == "/v1/tasks":
                     if method == "GET":
                         query = parse_qs(parsed.query, keep_blank_values=True)
@@ -791,7 +853,7 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
         def do_POST(self):
             self.dispatch("POST")
 
-    return ThreadingHTTPServer((host, port), Handler)
+    return Gateway((host, port), Handler)
 
 
 def main():

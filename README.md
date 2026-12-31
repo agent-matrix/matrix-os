@@ -96,6 +96,7 @@ their findings against that commit. The gateway keeps the task history and
 leaves the local kernel’s `/api/run` endpoint disabled.
 
 - [Operator guide](docs/OPERATIONS.md) covers the overview, terminal sessions, knowledge sources and optional Langfuse metrics.
+- [Operator sign-in](docs/OPERATIONS.md#operator-sign-in) explains how to add email and password access while keeping existing keys working.
 - [Private Space setup](docs/hf-brain-space.md) covers identities, storage and the task API.
 
 ## Why governed autonomy
