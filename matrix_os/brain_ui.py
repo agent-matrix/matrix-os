@@ -17,11 +17,12 @@ INDEX = r"""<!doctype html>
 <meta name="description" content="Status, tasks and activity of the Matrix systems in one place.">
 <style>
 :root{color-scheme:light dark;
-  --bg:light-dark(#f6f7f7,#0e1211);--panel:light-dark(#fff,#161b1a);--side:light-dark(#fff,#121615);
-  --line:light-dark(#e1e5e3,#27302d);--ink:light-dark(#151a18,#e9efec);--muted:light-dark(#5a6661,#9aa8a2);
-  --hover:light-dark(#f0f3f1,#1d2422);--brand:light-dark(#0b7a43,#3ddc84);--on-brand:light-dark(#fff,#06210f);
-  --ok:light-dark(#0b7a43,#3ddc84);--warn:light-dark(#9a5b00,#f2b445);--bad:light-dark(#c02632,#ff7b81);
-  --ok-bg:light-dark(#e5f5ec,#12301f);--warn-bg:light-dark(#fdf1dc,#352813);--bad-bg:light-dark(#fdeaeb,#3a1a1d);--off-bg:light-dark(#edf0ef,#222a27);
+  --bg:light-dark(#f4f7f6,#0b0f10);--panel:light-dark(#fff,#131819);--side:light-dark(#fff,#101415);
+  --line:light-dark(#e1e5e3,#283031);--ink:light-dark(#151a18,#f2f6f5);--muted:light-dark(#5a6661,#9aa8a6);
+  --hover:light-dark(#f0f3f1,#1d2525);--brand:light-dark(#0b7a43,#61e5a5);--on-brand:light-dark(#fff,#06210f);
+  --ok:light-dark(#0b7a43,#61e5a5);--warn:light-dark(#9a5b00,#f2b445);--bad:light-dark(#c02632,#ff7b81);
+  --ok-bg:light-dark(#e5f5ec,#15372a);--warn-bg:light-dark(#fdf1dc,#352813);--bad-bg:light-dark(#fdeaeb,#3a1a1d);--off-bg:light-dark(#edf0ef,#222a27);
+  --fg:light-dark(#3f5149,#c3cccb);
   --sans:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
   --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
@@ -47,20 +48,51 @@ code{font-family:var(--mono);font-size:13px;overflow-wrap:anywhere}
 #gate form{width:100%;max-width:380px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:30px 28px;display:grid;gap:18px}
 #gate .brand{display:flex;align-items:center;gap:12px}#gate p{color:var(--muted)}
 
-/* frame */
-#app{display:grid;grid-template-columns:224px minmax(0,1fr);min-height:100%}
-aside{background:var(--side);border-right:1px solid var(--line);padding:20px 12px;display:flex;flex-direction:column;gap:22px;position:sticky;top:0;height:100vh}
-.brand{display:flex;align-items:center;gap:10px;font-weight:650;font-size:17px}aside .brand{padding:0 8px}
+/* One sidebar. It becomes a modal drawer on smaller screens. */
+#app{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100%}
+aside{background:var(--side);border-right:1px solid var(--line);padding:22px 14px 14px;display:flex;flex-direction:column;gap:20px;position:sticky;top:0;height:100vh;height:100dvh;overflow-y:auto;overscroll-behavior:contain}
+.brand{display:flex;align-items:center;gap:11px;font-weight:700;font-size:20px;letter-spacing:-.04em}aside .brand{padding:0 10px}
 nav{display:grid;gap:2px}
-nav a{display:flex;align-items:center;gap:11px;min-height:40px;padding:0 10px;border-radius:8px;color:var(--muted);text-decoration:none;font-weight:550}
-nav a:hover{background:var(--hover);color:var(--ink)}nav a[aria-current]{background:var(--ok-bg);color:var(--brand)}
-nav svg{width:19px;height:19px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-nav .count{margin-left:auto;min-width:22px;padding:0 6px;border-radius:11px;background:var(--bad-bg);color:var(--bad);font-size:13px;text-align:center}
-.who{margin-top:auto;border-top:1px solid var(--line);padding:14px 8px 0;display:grid;gap:8px}.who span{color:var(--muted);font-size:13.5px}
-.who button{justify-self:start;min-height:36px;margin-left:-14px}
-main{padding:28px clamp(16px,3.2vw,44px) 60px;max-width:1240px;width:100%}
-.top{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:22px}
-.top p{color:var(--muted);margin-top:4px}.top .acts{display:flex;gap:8px;flex-wrap:wrap}
+nav hr{width:100%;margin:9px 0;border:0;border-top:1px solid var(--line)}
+nav a{display:flex;align-items:center;gap:12px;min-height:40px;padding:0 12px;border-radius:8px;color:var(--fg);text-decoration:none;font-weight:500;letter-spacing:-.01em}
+nav a:hover{background:var(--hover);color:var(--ink)}nav a[aria-current]{background:var(--ok-bg);color:var(--brand);font-weight:600}
+nav svg,.icon{width:19px;height:19px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+nav .count{margin-left:auto;min-width:22px;padding:1px 5px;border-radius:6px;background:var(--bad-bg);color:var(--bad);font-size:12px;text-align:center}
+#n-decisions{background:var(--warn-bg);color:var(--warn)}
+#classic{margin-top:auto;justify-content:flex-start;padding:0 10px;font-size:14px;color:var(--muted)}
+.who{border-top:1px solid var(--line);padding:14px 4px 0;display:flex;gap:8px;align-items:center;font-size:14px;line-height:1.3}
+.who div{overflow-wrap:anywhere;flex:1}.who span{color:var(--muted);font-size:13px}.who button{padding:0 8px;flex:none}
+main{padding:28px clamp(16px,3vw,54px) 60px;max-width:1460px;width:100%;margin-inline:auto}
+.top{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 12px;margin-bottom:22px}
+.top h1{font-size:27px;letter-spacing:-.04em}
+.top p{grid-column:1/-1;color:var(--muted)}.top .acts{display:flex;gap:8px;font-size:14px}
+.square svg{display:block}.square{padding:0;width:40px;flex:none;color:var(--fg)}
+#menu,#closeMenu{display:none}#closeMenu{margin-left:auto}
+#shade{position:fixed;inset:0;background:#03070ab0;z-index:10}
+body.drawer-open{overflow:hidden}
+#new{font-weight:600;background:#57e29d;color:#092619;border:0}
+#new:hover{background:#75eeb1}
+#new .icon{width:17px}
+@media(max-width:1023px){
+  #app{display:block}
+  #menu,#closeMenu{display:inline-flex}
+  aside{position:fixed;inset:0 auto 0 0;width:min(298px,90vw);z-index:11;padding-bottom:max(16px,env(safe-area-inset-bottom))}
+  aside .brand{padding-right:0}nav a{min-height:44px}
+  .top{grid-template-columns:auto minmax(0,1fr) auto;column-gap:8px}
+  .top h1{font-size:23px}
+  #menu{margin-left:-8px}
+  #detail{order:-1}
+}
+@media(max-width:640px){
+  .top{margin-bottom:16px}.top .acts{gap:6px}
+  .top h1{font-size:21px}
+  .top p{font-size:14px}
+  #refresh,#new{padding:0;width:40px}
+  #refresh span,#new span{display:none}
+}
+@media(max-width:374px){
+  .top h1{font-size:18px}.top{column-gap:4px}.top .acts{gap:4px}
+}
 
 /* pieces */
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
@@ -117,10 +149,65 @@ main{padding:28px clamp(16px,3.2vw,44px) 60px;max-width:1240px;width:100%}
 details>summary{cursor:pointer}dialog{border:1px solid var(--line);border-radius:14px;padding:0;background:var(--panel);color:var(--ink);width:min(560px,calc(100vw - 32px))}dialog::backdrop{background:rgba(5,12,9,.5)}
 dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}.end{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
 @media(max-width:900px){.chat{grid-template-columns:minmax(0,1fr);height:auto}.chat .past{max-height:180px}.talk{height:max(420px,calc(100vh - 240px))}.msg .code.one{display:block}.msg .code.one .tools{border-top:1px solid var(--line)}}
-@media(max-width:1020px){.cols{grid-template-columns:minmax(0,1fr)}}
+/* Operator overview */
+.banner.hero{position:relative;isolation:isolate;overflow:hidden;border-radius:0;min-height:162px;color:#eafaf2;padding:26px 28px;background:linear-gradient(108deg,#11251e,#0c211b 55%,#0b211c)}
+.hero canvas{position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
+.hero .eyebrow{display:flex;align-items:center;gap:10px;font-size:12px;letter-spacing:.11em;font-weight:650;text-transform:uppercase;color:#b4ccc1}
+.hero.ok .eyebrow{color:#75efaf}.hero.warn .eyebrow{color:#ffcb7a}.hero.bad .eyebrow{color:#ff9999}
+.banner.hero i{width:8px;height:8px;background:currentColor;box-shadow:0 0 0 4px #ffffff12,0 0 10px currentColor}
+.hero h2{font-size:clamp(23px,2.1vw,32px);line-height:1.2;font-weight:630;letter-spacing:-.04em;margin:11px 0 9px}
+.hero p{font-size:14px;color:#bedacd}
+.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--line);padding:17px 0}
+.metrics.pair{grid-template-columns:1fr 1fr}
+.metric{padding:3px clamp(15px,1.9vw,30px);color:var(--ink);text-decoration:none}
+.metric+.metric{border-left:1px solid var(--line)}
+.metric:hover,summary.os-row:hover{background:var(--hover)}
+.metric:focus-visible,button.os-row:focus-visible,summary.os-row:focus-visible,.task:focus-visible{outline-offset:-3px}
+.metric>span{display:flex;gap:8px;align-items:center;color:var(--fg);font-size:14px}
+.metric .icon{width:17px;height:17px;color:var(--muted)}
+.metric b{display:block;font-size:28px;line-height:1.25;font-weight:620;letter-spacing:-.035em;margin-top:8px;font-variant-numeric:tabular-nums}
+.metric small{color:var(--muted);font-size:12px}
+.notice{color:var(--muted);padding:11px 18px;font-size:14px;border-top:1px solid var(--line)}
+.command-pair{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:stretch}
+.textlink{background:none;border:0;padding:0;min-height:0;color:var(--brand);font-weight:550;font-size:14px;text-decoration:none}
+.textlink:hover{text-decoration:underline;background:none}
+.tile{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:10px;color:var(--muted);background:var(--off-bg)}
+.tile.ok{background:var(--ok-bg);color:var(--ok)}.tile.warn{background:var(--warn-bg);color:var(--warn)}.tile.bad{background:var(--bad-bg);color:var(--bad)}
+.tile.blue{background:light-dark(#e9f2ff,#18293b);color:light-dark(#2b65ac,#85baff)}
+.tile.violet{background:light-dark(#f4edff,#2a2239);color:light-dark(#7747b7,#be9cff)}
+.os-row{display:flex;align-items:center;gap:12px;padding:15px 18px;line-height:1.4}
+button.os-row{width:100%;text-align:left;white-space:normal;border:0;border-radius:0;background:transparent;font-weight:400}
+button.os-row:hover{background:var(--hover)}
+.os-row+.os-row,details+details:has(>summary.os-row){border-top:1px solid var(--line)}
+.os-row .grow{flex:1;overflow-wrap:anywhere}
+.os-row b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:14px;font-weight:600}
+.os-row small,.os-row time{display:block;color:var(--muted);font-size:13px;font-weight:400}
+.os-row small{margin-top:3px}
+.os-row time,.os-row button{flex:none}
+.os-row button{min-height:35px;font-size:13px;padding:0 11px;background:var(--hover)}
+.os-row button:hover{border-color:var(--muted)}
+summary.os-row{cursor:pointer;list-style:none}summary.os-row::-webkit-details-marker{display:none}
+details[open]>summary.os-row .disclosure{transform:rotate(180deg)}
+.row b,.task span{overflow-wrap:anywhere}
+@media(max-width:1023px){.cols{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:760px){
-  #app{display:block}aside{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line);padding:12px 16px 8px;display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center}
-  aside .brand{padding:0}.who{margin:0;border:0;padding:0}.who div{display:none}nav{grid-column:1/-1;grid-row:2;display:flex;overflow-x:auto;margin:0 -16px;padding:0 12px}nav a{flex:none}nav svg{display:none}
+  .banner.hero{min-height:152px;padding:22px 18px}
+  .hero canvas{opacity:.52;mask-image:linear-gradient(90deg,transparent 30%,#000)}
+  .hero h2{font-size:22px}.hero p{font-size:13px}
+  .metrics{grid-template-columns:1fr 1fr;padding:0}.metric{padding:14px 15px}
+  .metric:nth-child(3){border-left:0}.metric:nth-child(n+3){border-top:1px solid var(--line)}
+  .metric>span{font-size:13px;gap:6px;flex-wrap:wrap}.metric b{font-size:24px}
+  .os-row{padding:14px;gap:10px}.os-row button{min-height:40px}
+  .os-row time{font-size:12px}
+  .row .tag{white-space:normal;max-width:38vw;overflow-wrap:anywhere}
+  .row .tag::before{flex:none}
+  .textlink{display:inline-flex;align-items:center;min-height:36px}
+  .panel>header{padding:12px 14px}
+}
+@media(max-width:374px){
+  .os-row .tile,.metric .icon{display:none}
+}
+@media(max-width:760px){
   .figs{grid-template-columns:1fr 1fr}.figs div:nth-child(3){border-left:0}.figs div:nth-child(n+3){border-top:1px solid var(--line)}
   main{padding-top:20px}.row{padding-inline:14px}.row .num{display:none}.two{grid-template-columns:1fr}}
 @media(max-width:460px){.row{grid-template-columns:minmax(0,1fr) auto}.row .btn,.row>button{grid-column:1/-1}}
@@ -141,25 +228,45 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
 </div>
 
 <div id="app" hidden>
-  <aside>
-    <div class="brand"><svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--brand)"/><path d="M8 23V9l8 9 8-9v14" fill="none" stroke="var(--on-brand)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>Matrix OS</div>
+  <div id="shade" hidden aria-hidden="true"></div>
+  <aside id="sidebar" aria-label="Matrix OS">
+    <div class="brand"><svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--brand)"/><path d="M8 23V9l8 9 8-9v14" fill="none" stroke="var(--on-brand)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>Matrix OS
+      <button class="quiet square" type="button" id="closeMenu" aria-label="Close menu"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
+    </div>
     <nav aria-label="Sections">
       <a href="#overview"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>Overview</a>
-      <a href="#systems"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="6" rx="1.5"/><rect x="4" y="14" width="16" height="6" rx="1.5"/><path d="M8 7h.01M8 17h.01"/></svg>Systems<span class="count" id="n-systems" hidden></span></a>
+      <a href="#decisions"><svg viewBox="0 0 24 24"><path d="M12 3 3 7l9 14 9-14zM8 11l3 3 5-6"/></svg>Decisions<span class="count" id="n-decisions" hidden></span></a>
       <a href="#tasks"><svg viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/></svg>Tasks<span class="count" id="n-tasks" hidden></span></a>
+      <a href="#agents"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="14" rx="4"/><path d="M12 3v4M8 13v2m8-2v2M1 12v4m22-4v4"/></svg>Agents</a>
+      <a href="#systems"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="6" rx="1.5"/><rect x="4" y="14" width="16" height="6" rx="1.5"/><path d="M8 7h.01M8 17h.01"/></svg>Systems<span class="count" id="n-systems" hidden></span></a>
+      <a href="#repositories"><svg viewBox="0 0 24 24"><path d="M3 19V5a2 2 0 0 1 2-2h14v14H5a2 2 0 0 0 0 4h14m-1-4v4M8 7h6"/></svg>Repositories</a>
+      <hr>
       <a href="#chat"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H10l-5 4v-4H4z"/></svg>Chat</a>
       <a href="#terminal" id="nav-terminal"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 10l3 2-3 2M12 15h4"/></svg>Terminal</a>
       <a href="#knowledge" id="nav-knowledge"><svg viewBox="0 0 24 24"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11"/></svg>Knowledge</a>
       <a href="#connectors" id="nav-connectors"><svg viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/></svg>Connectors</a>
       <a href="#activity"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>AI activity</a>
+      <hr>
       <a href="#access"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.500 8-8 9-4.500-1-8-4-8-9V6z"/></svg>Access</a>
       <a href="#settings" id="nav-settings"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Settings</a>
     </nav>
+    <button class="quiet" type="button" id="classic"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 10h18M10 10v10"/></svg><span id="layout">Classic overview</span></button>
     <div class="who"><div><b id="me"></b><br><span id="role"></span></div><button type="button" class="quiet" id="out">Sign out</button></div>
   </aside>
   <main>
-    <div class="top"><div><h1 id="title" tabindex="-1"></h1><p id="sub"></p></div>
-      <div class="acts"><button type="button" id="refresh">Refresh</button><button type="button" class="primary" id="new" hidden>New task</button></div></div>
+    <div class="top">
+      <button type="button" id="menu" class="quiet square" aria-label="Open menu" aria-controls="sidebar" aria-expanded="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h12"/></svg></button>
+      <h1 id="title" tabindex="-1"></h1>
+      <div class="acts">
+        <button type="button" class="square" id="theme" aria-label="Switch theme">
+          <span id="moon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14A9 9 0 1 1 10 3a7.5 7.5 0 0 0 10 11Z"/></svg></span>
+          <span id="sun" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></span>
+        </button>
+        <button type="button" id="refresh" aria-label="Refresh" title="Refresh"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 5v6h-6M3 19v-6h6M4 8a9 9 0 0 1 17 3M3 13a9 9 0 0 0 17 3"/></svg><span>Refresh</span></button>
+        <button type="button" class="primary" id="new" aria-label="New task" title="New task" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg><span>New task</span></button>
+      </div>
+      <p id="sub"></p>
+    </div>
     <div id="view" class="stack" aria-live="off"></div>
   </main>
 </div>
@@ -246,15 +353,87 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
       });
     }, function(e){ throw g !== gen || e.name === "AbortError" ? {stale: true} : new Error("No connection to Matrix OS."); });
   }
-  function load(key, path){
-    if (busy[key]) return busy[key];
+  // Keep the desktop navigation visible. On small screens the same navigation
+  // is modal, with keyboard focus inside it until the operator leaves it.
+  var compact = matchMedia("(max-width:1023px)"), sidebar = $("sidebar");
+  function drawer(open){
+    open = compact.matches && open;
+    sidebar.hidden = compact.matches && !open;
+    $("shade").hidden = !open;
+    $("menu").setAttribute("aria-expanded", String(open));
+    document.querySelector("main").inert = open;
+    document.body.classList.toggle("drawer-open", open);
+    if (open) {
+      sidebar.setAttribute("role", "dialog"); sidebar.setAttribute("aria-modal", "true");
+      $("closeMenu").focus();
+    } else {
+      sidebar.removeAttribute("role"); sidebar.removeAttribute("aria-modal");
+    }
+  }
+  function dismissMenu(){ drawer(false); $("menu").focus(); }
+  $("menu").addEventListener("click", function(){ drawer(true); });
+  $("closeMenu").addEventListener("click", dismissMenu);
+  $("shade").addEventListener("click", dismissMenu);
+  sidebar.querySelector("nav").addEventListener("click", function(ev){
+    if (compact.matches && ev.target.closest("a")) dismissMenu();
+  });
+  sidebar.addEventListener("keydown", function(ev){
+    if ($("shade").hidden) return;
+    if (ev.key === "Escape") dismissMenu();
+    if (ev.key === "Tab") {
+      var last = document.activeElement === $("out") && !ev.shiftKey;
+      if (last || (document.activeElement === $("closeMenu") && ev.shiftKey)) {
+        ev.preventDefault(); $(last ? "closeMenu" : "out").focus();
+      }
+    }
+  });
+  compact.addEventListener("change", function(){ drawer(false); });
+  drawer(false);
+  $("classic").addEventListener("click", function(){
+    data.classic = !data.classic;
+    if (compact.matches) dismissMenu();
+    if (view === "overview") draw(); else location.hash = "overview";
+  });
+  var preferredDark = matchMedia("(prefers-color-scheme: dark)");
+  function displayTheme(mode){
+    document.documentElement.style.colorScheme = mode;
+    var dark = mode === "dark" || (!mode && preferredDark.matches);
+    $("moon").hidden = dark; $("sun").hidden = !dark;
+    $("theme").title = "Switch to " + (dark ? "light" : "dark") + " mode";
+    $("theme").setAttribute("aria-label", $("theme").title);
+  }
+  $("theme").addEventListener("click", function(){ displayTheme($("moon").hidden ? "light" : "dark"); });
+  preferredDark.addEventListener("change", function(){ displayTheme(document.documentElement.style.colorScheme); });
+  displayTheme("");
+
+  // Fetch only as many pages as the user has asked to see, including on refresh.
+  var taskPages = 1;
+  async function taskBatch(path, pages){
+    var batch = await api(path);
+    while (--pages > 0 && batch.next_after) {
+      var next = await api(path + "?after=" + encodeURIComponent(batch.next_after));
+      batch.tasks = batch.tasks.concat(next.tasks);
+      batch.next_after = next.next_after;
+    }
+    return batch;
+  }
+  function load(key, path, replace){
+    if (busy[key] && !replace) return busy[key];
     var g = gen;
-    var p = api(path).then(function(d){ data[key] = d; fail[key] = null; }, function(e){ if (e.stale) return; fail[key] = e.message; })
-      .then(function(){ if (g !== gen) return; busy[key] = null; draw(); });
+    var pending = key === "tasks" ? taskBatch(path, taskPages) : api(path);
+    // A task write supersedes reads started before it, including paged reads.
+    function current(){ return g === gen && busy[key] === p; }
+    var p = pending.then(function(d){
+      if (current()) { data[key] = d; fail[key] = null; }
+    }, function(e){
+      if (current() && !e.stale) fail[key] = e.message;
+    }).then(function(){ if (current()) { busy[key] = null; draw(); } });
     busy[key] = p; return p;
   }
-  function refresh(){
-    load("tasks", "/v1/tasks"); load("services", "/api/services"); load("workflows", "/api/workflows");
+  function refresh(taskChanged){
+    load("events", "/api/task-activity", taskChanged === true);
+    load("tasks", "/v1/tasks", taskChanged === true);
+    load("services", "/api/services"); load("workflows", "/api/workflows");
     if (me.role === "operator") load("monitor", "/api/monitor");
     if (picked) loadDetail();
   }
@@ -265,8 +444,11 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
   }
 
   // views
-  var VIEWS = {overview: "Overview", systems: "Systems", tasks: "Tasks", chat: "Chat", terminal: "Terminal", knowledge: "Knowledge", connectors: "Connectors", activity: "AI activity", access: "Access", settings: "Settings"};
-  var SUBS = {systems: "Every part of Matrix, checked live.", tasks: "Work for the engineers, checked by someone else.", terminal: "Work on your servers, or safely in the sandbox.", knowledge: "The documents the chat can look things up in.", connectors: "What answers the chat, and which assistants can work with Matrix OS.", activity: "What Matrix AI did in the last 24 hours.", access: "Who you are and what this dashboard can do.", settings: "Every service Matrix uses, and where to manage it."};
+  var VIEWS = {overview: "Overview", decisions: "Decisions", agents: "Agents", repositories: "Repositories", systems: "Systems", tasks: "Tasks", chat: "Chat", terminal: "Terminal", knowledge: "Knowledge", connectors: "Connectors", activity: "AI activity", access: "Access", settings: "Settings"};
+  var SUBS = {decisions: "Review evidence, repairs and blocked checks for your tasks.",
+    agents: "Engineers and verifiers assigned to your tasks. Assignments do not indicate who is online.",
+    repositories: "Grouped by the target recorded on each task. GitHub status is not checked here.",
+    systems: "Every part of Matrix, checked live.", tasks: "Work for the engineers, checked by someone else.", terminal: "Work on your servers, or safely in the sandbox.", knowledge: "The documents the chat can look things up in.", connectors: "What answers the chat, and which assistants can work with Matrix OS.", activity: "What Matrix AI did in the last 24 hours.", access: "Who you are and what this dashboard can do.", settings: "Every service Matrix uses, and where to manage it."};
   function wait(key){ return el("p.empty", null, fail[key] || "Loading…"); }
   function items(key){ return data[key] && !fail[key] ? data[key].items : null; }
   function serviceRow(s){ return el("div.row", null, el("div", null, el("b", null, s.name), el("small", null, s.about)), el("div.num", null, s.ms == null ? "" : dur(s.ms)), tag(s.state === "unknown" ? ["", s.detail] : STATE[s.state] || STATE.unknown)); }
@@ -301,16 +483,17 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
     openTasks().forEach(function(t){ var i = taskInfo(t.status); if (i[0] === "bad") out.push(["bad", t.goal, "Task: " + i[1].toLowerCase(), el("button", {type: "button", on: function(){ pick(t.id); location.hash = "tasks"; }}, "Open")]); });
     return out;
   }
-  function openTasks(){ return ((data.tasks || {}).tasks || []).filter(function(t){ return t.status !== "qa_passed" && t.status !== "cancelled"; }); }
+  function openTasks(){ return ledgerRows().filter(function(t){ return t.status !== "qa_passed" && t.status !== "cancelled"; }); }
   function figures(list){ var d = el("dl.figs"); list.forEach(function(x){ d.appendChild(el("div", null, el("dt", null, x[0]), el("dd", null, x[1]))); }); return d; }
   function panel(title, note){ var p = el("section.panel", null, el("header", null, el("h2", null, title), note ? el("span", null, note) : null)); p.body = el("div"); p.appendChild(p.body); return p; }
 
-  function overview(box){
+  function classicOverview(box){
     var sv = items("services"), bad = problems(), down = bad.filter(function(b){ return b[0] === "bad"; }).length;
-    var missing = ["services", "workflows", "tasks"].filter(function(k){ return fail[k]; }).length;
+    var wf = items("workflows"), missing = serviceHealth(sv)[0] !== "ok" || !wf || !wf.length ||
+      wf.some(function(w){ return w.state === "unknown"; }) || fail.tasks || !data.tasks || data.tasks.next_after;
     var b = !sv && !fail.services ? ["", "Checking the systems…", "This takes a few seconds."] :
       bad.length ? [down ? "bad" : "warn", bad.length === 1 ? "One thing needs attention" : bad.length + " things need attention", "Listed below, with a link to each."] :
-      missing ? ["warn", "Some checks could not be made", "See the sections below."] : ["ok", "Everything is working", "All systems answered and no task is stuck."];
+      missing ? ["warn", "Some results are incomplete", "Review Systems and Tasks for details."] : ["ok", "All services operational", "No failing workflows or blocked tasks in this view."];
     box.appendChild(el("div.banner" + (b[0] ? "." + b[0] : ""), {role: "status"}, el("i"), el("div", null, el("b", null, b[1]), b[2])));
     var m = data.monitor && data.monitor.configured && !data.monitor.error && !fail.monitor ? data.monitor : null, none = "–";
     var f = [["Systems working", sv ? sv.filter(function(s){ return s.state === "ok"; }).length + " of " + sv.length : none], ["Open tasks", data.tasks && !fail.tasks ? openTasks().length + (data.tasks.next_after ? "+" : "") : none]];
@@ -322,6 +505,214 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
     if (sv) sv.forEach(function(s){ right.body.appendChild(serviceRow(s)); }); else right.body.appendChild(wait("services"));
     cols.appendChild(left); cols.appendChild(right); box.appendChild(cols);
   }
+  function glyph(name){
+    var icon = sidebar.querySelector('a[href="#' + name + '"] svg').cloneNode(true);
+    icon.setAttribute("class", "icon"); icon.setAttribute("aria-hidden", "true");
+    return icon;
+  }
+  // Draw the decorative wave locally only on size changes. Reuse its bitmap
+  // across refreshes and keep every status readable without the canvas.
+  var wave = el("canvas", {"aria-hidden": "true"});
+  function paintWave(){
+    var w = wave.clientWidth, h = wave.clientHeight, ratio = Math.min(devicePixelRatio, 2);
+    if (!w || !h || (wave.width === Math.round(w * ratio) && wave.height === Math.round(h * ratio))) return;
+    wave.width = Math.round(w * ratio); wave.height = Math.round(h * ratio);
+    var c = wave.getContext("2d"); if (!c) return;
+    c.scale(ratio, ratio);
+    var glow = c.createRadialGradient(w*.79, h*.6, 0, w*.79, h*.6, w*.34);
+    glow.addColorStop(0, "#1ede8330"); glow.addColorStop(1, "#0d472800");
+    c.fillStyle = glow; c.fillRect(0, 0, w, h);
+    var left = w * (w < 630 ? .40 : .32), span = w - left;
+    for (let j = 0; j < 46; j++) {
+      const t = j / 45;
+      for (let i = 0; i < span + 4; i += 4.2) {
+        const u = i / span;
+        const y = h * (.49 + .30*(t-.5) + .16*Math.sin(u*11-1.6+t*3.1)
+          + .206*Math.sin(u*9.5+1.6-t*2.7) + .09*Math.sin(u*16-3+t*2));
+        const fade = Math.pow(Math.min(1, u*2), 1.85);
+        const intensity = (.27 + .73*Math.pow(Math.sin(t*5+u*2), 2)) * fade;
+        c.fillStyle = "rgba(" + (t > .62 ? "83,234,184" : "94,255,162") + "," + intensity*.89 + ")";
+        c.beginPath(); c.arc(left+i, y, .55+.55*intensity, 0, Math.PI*2); c.fill();
+      }
+    }
+    for (let i = 0; i < 120; i++) {
+      const u = (i*.618)%1, v = (Math.sin(i*304.52)+1)/2;
+      c.fillStyle = "rgba(114,255,167," + u*.36 + ")"; c.fillRect(left+u*span, v*h, 1.3, 1.3);
+    }
+  }
+  new ResizeObserver(paintWave).observe(wave);
+
+  function serviceHealth(sv){
+    if (!sv && !fail.services) return ["", "Checking services…", "Waiting for service checks."];
+    if (!sv || !sv.length) return ["warn", "Service status unavailable", "Refresh to try again."];
+    var healthy = sv.filter(function(s){ return s.state === "ok"; }).length;
+    var down = sv.some(function(s){ return s.state === "down"; });
+    var slow = sv.some(function(s){ return s.state === "slow"; });
+    var time = ago(data.services.checked_at), unverified = sv.length - healthy;
+    var note = healthy + " of " + sv.length + " services healthy" + (time ? " · Checked " + time : "");
+    if (down) return ["bad", "Service interruption", note];
+    if (slow) return ["warn", "Service performance degraded", note];
+    if (unverified) return ["warn", unverified === 1 ? "One service unverified" : unverified + " services unverified", note];
+    if (!time || Date.now() - Date.parse(data.services.checked_at) > 180000) return ["warn", "Service checks out of date", note];
+    return ["ok", "All services operational", note];
+  }
+  function metric(to, label, value, period, icon){
+    return el("a.metric", {href: "#" + to, on: function(){ if (to === "tasks") filter = "open"; }},
+      el("span", null, glyph(icon || to), label, period && el("small", null, period)), el("b", null, value));
+  }
+  function snapshot(sv, wf){
+    var b = serviceHealth(sv), operator = me.role === "operator";
+    var stats = el(operator ? "div.metrics" : "div.metrics.pair");
+    var p = el("section.panel", null, el("div.banner.hero" + (b[0] ? "." + b[0] : ""), {role: "status"}, wave,
+      el("div", null, el("div.eyebrow", null, el("i"), "System health"), el("h2", null, b[1]), el("p", null, b[2]))), stats);
+    var loaded = data.tasks && !fail.tasks, more = loaded && data.tasks.next_after, names = new Set(), open = openTasks();
+    open.forEach(function(t){ names.add(t.engineer); names.add(t.verifier); });
+    stats.appendChild(metric("agents", "Assigned agents", loaded ? names.size + (more ? "+" : "") : "–"));
+    stats.appendChild(metric("tasks", "Open tasks", loaded ? open.length + (more ? "+" : "") : "–"));
+    if (operator) {
+      var m = !fail.monitor && data.monitor && data.monitor.configured && !data.monitor.error ? data.monitor : null;
+      stats.appendChild(metric("activity", "AI requests", m ? m.traces.toLocaleString() + (m.truncated ? "+" : "") : "–", "24h"));
+      stats.appendChild(metric("activity", "Error rate", m && m.traces ? (m.error_rate*100).toFixed(1) + "%" : "–", "24h", "access"));
+      if (!m && !data.monitor && !fail.monitor) p.appendChild(el("p.notice", null, "Loading AI activity…"));
+      else if (!m || m.truncated) p.appendChild(el("p.notice", null,
+        m ? "AI metrics cover the latest records only. " : "AI metrics unavailable. ", el("a.textlink", {href: "#activity"}, "View AI activity")));
+    }
+    // Workflow runs do not affect the service probe result. Keep failures visible
+    // even if all HTTP services are healthy.
+    var automation = wf && wf.some(function(w){ return w.state === "down"; }) ? "A workflow failed. " :
+      fail.workflows || (wf && (!wf.length || wf.some(function(w){ return w.state === "unknown"; }))) ? "Some workflow results are unavailable. " : "";
+    if (automation) p.appendChild(el("p.notice", null, automation, el("a.textlink", {href: "#systems"}, "Check automation")));
+    return p;
+  }
+  function recentActivity(){
+    var p = panel("Agent activity"), events = items("events");
+    if (!events) { p.body.appendChild(wait("events")); return p; }
+    if (!events.length) p.body.appendChild(el("p.empty", null, "No activity recorded for your tasks yet."));
+    if (events.length > 4) p.firstChild.appendChild(el("button.textlink", {type: "button", "aria-expanded": String(!!data.moreEvents),
+      on: function(){ data.moreEvents = !data.moreEvents; draw(); }}, data.moreEvents ? "Show fewer" : "Show " + events.length));
+    events.slice(0, data.moreEvents ? events.length : 4).forEach(function(e){
+      var verified = e.kind === "verification";
+      var tone = verified ? taskInfo(e.status)[0] : e.kind === "implementation" ? "violet" : "blue";
+      var label = verified ? taskInfo(e.status)[1] : EVENT[e.kind] || e.kind;
+      p.body.appendChild(el("button.os-row", {type: "button", on: function(){ openTask({id: e.task_id}); }},
+        el("span.tile." + tone, null, glyph(verified ? "decisions" : e.kind === "implementation" ? "terminal" : "tasks")),
+        el("span.grow", null, el("b", null, e.actor + " · " + label), el("small", null, e.target + " · " + e.task_id)),
+        el("time", {datetime: e.created_at, title: e.created_at}, ago(e.created_at))));
+    });
+    return p;
+  }
+  function overview(box){
+    if (data.classic) { classicOverview(box); return; }
+    var sv = items("services"), wf = items("workflows"), systemsPanel = panel("Systems");
+    box.appendChild(snapshot(sv, wf));
+    box.appendChild(el("div.cols.command-pair", null, attentionPanel(), recentActivity()));
+    systemsPanel.firstChild.appendChild(el("a.textlink", {href: "#systems"}, "View systems"));
+    if (sv) sv.forEach(function(s){
+      if (s.state === "ok") { systemsPanel.body.appendChild(serviceRow(s)); return; }
+      systemsPanel.body.appendChild(el("div.row", null, el("div", null, el("b", null, s.name), el("small", null, s.detail)),
+        tag(STATE[s.state] || STATE.unknown), helpWith(s)));
+    });
+    else systemsPanel.body.appendChild(wait("services"));
+    if (!wf) systemsPanel.body.appendChild(wait("workflows"));
+    (wf || []).filter(function(w){ return w.state === "down" || w.state === "unknown"; }).forEach(function(w){
+      systemsPanel.body.appendChild(el("div.row", null, el("div", null, el("b", null, w.name), el("small", null, w.detail)),
+        tag([w.state === "down" ? "bad" : "warn", RUN[w.state]]), helpWith(w, w.at)));
+    });
+    box.appendChild(systemsPanel);
+  }
+  function openTask(t){
+    // A historical event may describe an earlier state of a task.
+    filter = !t.status ? "all" : t.status === "qa_passed" || t.status === "cancelled" ? "done" : "open";
+    pick(t.id); location.hash = "tasks";
+  }
+
+  // All three views are projections of the same role-scoped ledger page(s).
+  // Targets are free text. Treat them as labels, never links or repository IDs.
+  function ledgerRows(){
+    return !fail.tasks && data.tasks ? data.tasks.tasks : [];
+  }
+  var reviewOrder = ["qa_blocked", "needs_repair", "awaiting_qa"];
+  function reviewTasks(){
+    return ledgerRows().filter(function(t){ return reviewOrder.includes(t.status); })
+      .sort(function(a, b){ return reviewOrder.indexOf(a.status) - reviewOrder.indexOf(b.status); });
+  }
+  function coverage(p){
+    if (data.tasks.next_after) p.body.appendChild(el("p.empty", null,
+      "Only loaded tasks are included. ", el("a.textlink", {href: "#tasks"}, "Load more in Tasks")));
+  }
+  function reviewRow(t){
+    var status = taskInfo(t.status), person = t.status === "needs_repair" ? t.engineer :
+      t.status === "qa_blocked" ? t.owner : t.verifier;
+    var caption = [status[1], person, t.target].filter(Boolean).join(" · ");
+    var label = t.status === "awaiting_qa" ? "Review" : t.status === "qa_passed" ? "Evidence" : "Inspect";
+    return el("div.os-row", null,
+      el("span.tile." + status[0], null, glyph(t.status === "awaiting_qa" ? "tasks" : "decisions")),
+      el("div.grow", null, el("b", null, t.goal), el("small", null, caption)),
+      el("button", {type: "button", "aria-label": label + " · " + t.goal, on: function(){ openTask(t); }}, label));
+  }
+  function reviewPanel(compact, passed){
+    var rows = passed ? ledgerRows().filter(function(t){ return t.status === "qa_passed"; }) : reviewTasks();
+    var p = panel(passed ? "Verification passed" : "Needs attention");
+    if (compact) p.firstChild.appendChild(el("a.textlink", {href: "#decisions", on: function(){ data.showPassed = false; }}, "View all"));
+    if (fail.tasks || !data.tasks) { p.body.appendChild(wait("tasks")); return p; }
+    if (!rows.length) p.body.appendChild(el("p.empty", null,
+      passed ? "No passed checks in this list." : "No blocked tasks, repairs or pending checks in this list."));
+    (compact ? rows.slice(0, 4) : rows).forEach(function(t){ p.body.appendChild(reviewRow(t)); });
+    coverage(p);
+    return p;
+  }
+  function attentionPanel(){ return reviewPanel(true, false); }
+  function decisions(box){
+    var bar = el("div.filters", {role: "group", "aria-label": "Review status"});
+    [false, true].forEach(function(passed){
+      bar.appendChild(el("button", {type: "button", "aria-pressed": String(!!data.showPassed === passed),
+        on: function(){ data.showPassed = passed; draw(); }}, passed ? "QA passed" : "Pending"));
+    });
+    box.appendChild(bar);
+    box.appendChild(reviewPanel(false, data.showPassed));
+    box.appendChild(el("p.help", null, "Checks are reported by the assigned verifier. Merge and release approvals remain separate."));
+  }
+
+  function groupedLedger(box, byAgent){
+    var p = panel(byAgent ? "Assigned agents" : "Task targets");
+    box.appendChild(p);
+    if (fail.tasks || !data.tasks) { p.body.appendChild(wait("tasks")); return; }
+    var groups = new Map(), expanded = byAgent ? "expandedAgents" : "expandedTargets";
+    if (!data[expanded]) data[expanded] = new Set();
+    var shown = data[expanded];
+    ledgerRows().forEach(function(t){
+      var names = byAgent ? [t.engineer, t.verifier] : [t.target];
+      names.forEach(function(name){
+        if (!groups.has(name)) groups.set(name, []);
+        groups.get(name).push(t);
+      });
+    });
+    p.firstChild.appendChild(el("span", null, groups.size + " listed"));
+    if (!groups.size) p.body.appendChild(el("p.empty", null, "No assigned tasks to display."));
+    Array.from(groups.keys()).sort(function(a, b){ return a.localeCompare(b); }).forEach(function(name){
+      var list = groups.get(name);
+      var count = list.filter(function(t){ return t.status !== "cancelled" && t.status !== "qa_passed"; }).length;
+      var stats = count + " open · " + list.length + " total";
+      var group = el("details", {open: shown.has(name)}, el("summary.os-row", null,
+        el("span.tile.blue", null, glyph(byAgent ? "agents" : "repositories")),
+        el("span.grow", null, el("b", null, name), el("small", null, stats)),
+        el("span.disclosure", {"aria-hidden": "true"}, "⌄")));
+      group.addEventListener("toggle", function(){
+        if (group.open) shown.add(name); else shown.delete(name);
+      });
+      list.forEach(function(t){
+        var who = byAgent ? (t.engineer === name ? "Engineer" : "Verifier") + " · " + t.target :
+          t.engineer + " · " + t.verifier;
+        group.appendChild(el("button.task", {type: "button", on: function(){ openTask(t); }},
+          el("b", null, t.goal), el("div", null, el("span", null, who), tag(taskInfo(t.status)))));
+      });
+      p.body.appendChild(group);
+    });
+    coverage(p);
+  }
+  function agents(box){ groupedLedger(box, true); }
+  function repositories(box){ groupedLedger(box, false); }
+
   function systems(box){
     var a = panel("Services", data.services ? "Checked " + ago(data.services.checked_at) : ""), b = panel("Automation", "Runs on GitHub");
     var sv = items("services"), wf = items("workflows");
@@ -339,8 +730,10 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
     else {
       var open = openTasks(), show = filter === "all" ? all : filter === "open" ? open : all.filter(function(t){ return open.indexOf(t) < 0; });
       if (!show.length) list.appendChild(el("p.empty", null, filter === "open" ? "No open tasks." : "No tasks here yet."));
-      show.forEach(function(t){ list.appendChild(el("button.task", {type: "button", "aria-current": picked === t.id, on: function(){ pick(t.id); draw(); }}, el("b", null, t.goal), el("div", null, el("span", null, t.target), tag(taskInfo(t.status))))); });
-      if (data.tasks.next_after) list.appendChild(el("p.empty", null, "Showing the first 100 tasks."));
+      show.forEach(function(t){ list.appendChild(el("button.task", {type: "button", "aria-current": picked === t.id, on: function(){ pick(t.id); draw(); if (compact.matches) detailBox.scrollIntoView(); }}, el("b", null, t.goal), el("div", null, el("span", null, t.target), tag(taskInfo(t.status))))); });
+      if (data.tasks.next_after) list.appendChild(el("div.empty", null, el("button", {type: "button", on: function(){
+        if (!busy.tasks) { taskPages++; load("tasks", "/v1/tasks"); }
+      }}, "Load more tasks")));
     }
     cols.appendChild(list); cols.appendChild(detailBox); drawDetail();
   }
@@ -383,7 +776,7 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
       ev.preventDefault(); var body = {summary: s.value.trim()}; build(body);
       if (!body.summary) { msg.textContent = "Please write a short summary."; return; }
       go.disabled = true; msg.textContent = "";
-      api("/v1/tasks/" + encodeURIComponent(t.id) + "/" + kind, send(body)).then(function(){ form = null; if (picked === t.id) { detail = null; drawDetail(); } refresh(); }, function(e){ if (e.stale) return; go.disabled = false; msg.textContent = e.message; });
+      api("/v1/tasks/" + encodeURIComponent(t.id) + "/" + kind, send(body)).then(function(){ form = null; if (picked === t.id) { detail = null; drawDetail(); } refresh(true); }, function(e){ if (e.stale) return; go.disabled = false; msg.textContent = e.message; });
     });
     return f;
   }
@@ -476,7 +869,7 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
     var same = tabs.filter(function(t){ return t.server === s.id; }), n = same.length ? Math.max.apply(null, same.map(function(t){ return t.n; })) + 1 : 1, name = s.name + (n > 1 ? " " + n : ""), pane = el("section.live", null, el("header", null, el("div.tools", null, el("b", null, name), state),
       el("div.tools", null, el("button", {type: "button", title: "Explains the selected text, or the latest output", on: function(){ askChat(me_); }}, "Ask the chat"), off)), screen);
     home.hidden = true; tabs.forEach(function(t){ t.pane.hidden = true; }); termBox.appendChild(pane);
-    var t = new Terminal({cursorBlink: true, fontSize: 14, scrollback: 5000, fontFamily: "ui-monospace,SFMono-Regular,Menlo,Consolas,monospace", theme: {background: "#0b0f0e", foreground: "#dce6e1", cursor: "#3ddc84", selectionBackground: "#2c5a43"}}), fit = new FitAddon.FitAddon();
+    var t = new Terminal({cursorBlink: true, fontSize: 14, scrollback: 5000, fontFamily: "ui-monospace,SFMono-Regular,Menlo,Consolas,monospace", theme: {background: "#0b0f0e", foreground: "#dce6e1", cursor: "#61e5a5", selectionBackground: "#2c5a43"}}), fit = new FitAddon.FitAddon();
     t.loadAddon(fit); t.open(screen);
     var me_ = {id: id, server: s.id, name: name, n: n, pane: pane, fresh: false, term: t, fit: fit, queue: "", sending: false, position: 0, state: state, off: off};
     t.onData(function(x){ type(me_, x); });
@@ -717,6 +1110,8 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
     if (!me) return;
     var typing = document.activeElement && document.activeElement.closest && document.activeElement.closest("#detail form");
     Array.prototype.forEach.call(document.querySelectorAll("nav a"), function(a){ if (a.hash === "#" + view) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+    $("layout").textContent = data.classic ? "Command center" : "Classic overview";
+    badge("n-decisions", reviewTasks().length);
     badge("n-systems", (items("services") || []).concat(items("workflows") || []).filter(function(s){ return s.state === "down"; }).length);
     badge("n-tasks", openTasks().filter(function(t){ return taskInfo(t.status)[0] === "bad"; }).length);
     $("title").textContent = VIEWS[view]; $("sub").textContent = SUBS[view] || ""; $("sub").hidden = !SUBS[view];
@@ -727,9 +1122,9 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
     if (view === "settings" && live.parentNode === box && setData) drawSettings(setData[0], setData[1]);   // the live states arrive later
     if (live && live.parentNode === box) return;   // never take away a running terminal or a message being written
     box.textContent = "";
-    ({overview: overview, systems: systems, tasks: tasks, activity: activity, access: access, chat: chat, terminal: terminal, knowledge: knowledge, connectors: connectors, settings: settings})[view](box);
+    ({overview: overview, decisions: decisions, agents: agents, repositories: repositories, systems: systems, tasks: tasks, activity: activity, access: access, chat: chat, terminal: terminal, knowledge: knowledge, connectors: connectors, settings: settings})[view](box);
   }
-  function route(){ var h = location.hash.slice(1); view = VIEWS[h] ? h : location.pathname === "/monitor" ? "activity" : "overview"; if (me) { form = null; draw(); if (view !== "chat" && view !== "terminal") $("title").focus({preventScroll: true});   // those two focus their own input
+  function route(){ var h = location.hash.slice(1); view = Object.hasOwn(VIEWS, h) ? h : location.pathname === "/monitor" ? "activity" : "overview"; if (me) { drawer(false); form = null; draw(); if (view !== "chat" && view !== "terminal") $("title").focus({preventScroll: true});   // those two focus their own input
       scrollTo(0, 0); } }
   addEventListener("hashchange", route);
 
@@ -737,6 +1132,8 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
     live = last = null; tabs.slice().forEach(function(t){ stopTerminal(t); });   // while the token can still close it
     token = ""; gen++; if (ctl) ctl.abort(); ctl = new AbortController(); clearInterval(timer);
     keys = {}; servers = lab = setData = null; clearTimeout(knowTimer); know = null; termBox.textContent = chatBox.textContent = knowBox.textContent = connBox.textContent = setBox.textContent = ""; chatId = ""; chats = null; ["srv", "conn"].forEach(function(d){ if ($(d).open) $(d).close(); }); $("signin").reset(); $("addserver").reset();
+    drawer(false); taskPages = 1; filter = "open"; detailSeq++;
+    $("me").textContent = $("role").textContent = "";
     me = null; data = {}; fail = {}; busy = {}; picked = detail = form = null; if ($("dlg").open) $("dlg").close();
     $("create").reset(); $("view").textContent = detailBox.textContent = ""; $("app").hidden = true; $("gate").hidden = false; $("msg").textContent = text || "";
   }
@@ -765,7 +1162,7 @@ dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-c
     if (!b.goal || !b.target) { $("cmsg").textContent = "Fill in what and where."; return; }
     var k = JSON.stringify(b); if (k !== newFor) { newFor = k; newId = (b.goal.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+/, "").slice(0, 40).replace(/-+$/, "") || "task") + "-" + uid().slice(0, 6); }
     b.id = newId; $("save").disabled = true; $("cmsg").textContent = "";
-    api("/v1/tasks", prepared(b)).then(function(){ $("save").disabled = false; $("dlg").close(); $("create").reset(); newFor = ""; filter = "open"; pick(b.id); location.hash = "tasks"; refresh(); },
+    api("/v1/tasks", prepared(b)).then(function(){ $("save").disabled = false; $("dlg").close(); $("create").reset(); newFor = ""; filter = "open"; pick(b.id); location.hash = "tasks"; refresh(true); },
       function(e){ if (e.stale) return; $("save").disabled = false; $("cmsg").textContent = e.message; });
   });
   ctl = new AbortController(); route(); $("token").focus();

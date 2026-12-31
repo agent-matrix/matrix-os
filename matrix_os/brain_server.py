@@ -352,6 +352,18 @@ class Ledger:
             return {"tasks": [dict(row) for row in rows[:100]],
                     "next_after": rows[99]["id"] if len(rows) > 100 else None}
 
+    def task_activity(self, actor):
+        """Latest events for the caller's tasks, without the evidence payloads."""
+        with self.connection() as db:
+            rows = db.execute(
+                "SELECT e.task_id,e.actor,e.kind,e.status,e.created_at,t.target "
+                "FROM events e JOIN tasks t ON t.id=e.task_id "
+                "WHERE t.owner=? OR t.engineer=? OR t.verifier=? "
+                "ORDER BY e.seq DESC LIMIT 12",
+                (actor[0], actor[0], actor[0]),
+            ).fetchall()
+            return {"items": [dict(row) for row in rows]}
+
 
 def terminal_size(body):
     cols, rows = body["cols"], body["rows"]
@@ -687,9 +699,12 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
                 return self.knowledge(method, path.split("/")[3:])
             if path == "/api/chat" or path.startswith("/api/chat/"):
                 return self.chat(method, path.split("/")[3:])
-            if method == "GET" and path in ("/api/session", "/api/services", "/api/workflows"):
+            if method == "GET" and path in ("/api/session", "/api/services", "/api/workflows",
+                                             "/api/task-activity"):
                 name, role = identities.authenticate(self.headers.get("Authorization"),
                                                      self.headers.get("X-Matrix-Token"))
+                if path == "/api/task-activity":
+                    return self.reply(ledger.task_activity((name, role)))
                 if path == "/api/services":
                     return self.reply(brain_systems.services())
                 if path == "/api/workflows":
