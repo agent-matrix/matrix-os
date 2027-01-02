@@ -9,7 +9,8 @@ let bad=0; const ck=(n,v)=>{ if(!v) bad++; console.log((v?"ok   ":"FAIL ")+n); }
   const p=await (await b.newContext(o)).newPage(); p.on("pageerror",e=>errs.push(String(e))); p.on("console",m=>m.type()==="error"&&errs.push(m.text()));
   await p.goto(U); await p.fill("#token","o".repeat(40)); await p.press("#token","Enter"); await p.waitForSelector("#app:not([hidden])");
   await p.evaluate(()=>location.hash="connectors"); await p.click('[aria-label="Connect Claude Code"]');
-  await p.waitForSelector("text=type PowerShell"); const c=await p.locator(".code code").first().textContent();
+  await p.waitForSelector("text=type PowerShell"); const codes=await p.locator(".code code").allTextContents(), c=codes.find(x=>x.startsWith("claude mcp"))||"";
+  ck(n+" install comes first",codes[0]==="irm https://claude.ai/install.ps1 | iex");
   ck(n+" ready command",/^claude mcp add --scope user --transport http matrix-os https:\/\/example\.hf\.space\/mcp --header "Authorization: Bearer hf_aaaa" --header "X-Matrix-Token: e{40}"$/.test(c));
   ck(n+" no overflow",await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await p.screenshot({path:`${D}/connectors-${n}.png`,fullPage:true});

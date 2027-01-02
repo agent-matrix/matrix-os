@@ -102,6 +102,22 @@ class AdminLogin:
             self._lock.release()
 
 
+def setup(identity, email, password):
+    """The settings for password sign-in, for an operator to save. Nothing is kept here."""
+    if argon2id is None:
+        raise ValueError("Password sign-in is not available in this installation.")
+    if _email_digest(email) is None:
+        raise ValueError("Enter a valid email address.")
+    supplied = _password_bytes(password)
+    if supplied is None:
+        raise ValueError("Use 15 to 256 characters for the password.")
+    settings = {"MATRIX_ADMIN_EMAIL": email.strip().lower(),
+                "MATRIX_ADMIN_PASSWORD_HASH": argon2id.str(supplied, opslimit=2, memlimit=64 * 1024 * 1024).decode("ascii")}
+    if identity != "operator":
+        settings["MATRIX_ADMIN_IDENTITY"] = identity
+    return settings
+
+
 def main():
     if len(sys.argv) != 1:
         raise SystemExit("Run without arguments. Enter a password only at the prompt.")
