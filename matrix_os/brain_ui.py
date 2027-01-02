@@ -349,6 +349,21 @@ details[open]>summary.os-row .disclosure{transform:rotate(180deg)}
   <div class="end"><button type="button" class="quiet" data-close>Cancel</button><button type="submit" class="primary" id="cgo">Connect</button></div>
 </form></dialog>
 
+<dialog id="grant" aria-labelledby="gtitle"><form id="grantform" autocomplete="off">
+  <h2 id="gtitle">Terminal access</h2>
+  <p id="gwho" style="margin:0"></p>
+  <blockquote id="gwhy" style="margin:0;padding:10px 12px;border-left:3px solid currentColor;overflow-wrap:anywhere"></blockquote>
+  <div><label for="gcode">Code the assistant shows you</label><input id="gcode" required maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false"><p class="help">If you didn't ask for this, or you see no code, choose Deny.</p></div>
+  <div><label for="gserver">Server</label><select id="gserver" required></select></div>
+  <div><label for="gtime">For how long</label><select id="gtime"></select></div>
+  <div><label for="gkey">Your key file for this server</label><input id="gkey" type="file"><p class="help">Used once to sign in. The assistant never sees it and it is never saved.</p></div>
+  <div><label for="gphrase">Key passphrase, if it has one</label><input id="gphrase" type="password" autocomplete="off"></div>
+  <details><summary>Use a password instead</summary><div style="margin-top:10px"><label for="gpass">Password</label><input id="gpass" type="password" autocomplete="off"></div></details>
+  <p class="help" style="margin:0">The assistant can then run commands there as this user. Every command is logged, and you can stop it at any time on the Terminal page.</p>
+  <p class="error" id="gmsg" role="alert"></p>
+  <div class="end"><button type="button" class="quiet" id="gdeny">Deny</button><button type="submit" class="primary" id="ggo">Approve</button></div>
+</form></dialog>
+
 <script>
 (function(){
   "use strict";
@@ -884,8 +899,27 @@ details[open]>summary.os-row .disclosure{transform:rotate(180deg)}
     var CAN = {operator: "Create and cancel tasks, and see everything.", engineer: "Record finished work on the tasks assigned to you.", verifier: "Record check results on the tasks assigned to you."};
     var a = panel("You"), f = el("dl.facts", {style: "padding:18px"}); [["Name", me.name], ["Role", me.role], ["You can", CAN[me.role]]].forEach(function(x){ f.appendChild(el("dt", null, x[0])); f.appendChild(el("dd", null, x[1])); }); a.body.appendChild(f); box.appendChild(a);
     if (me.people) { var p = panel("People"), any = false; ["engineer", "verifier"].forEach(function(r){ me.people[r].forEach(function(n){ any = true; p.body.appendChild(el("div.row", null, el("b", null, n), el("span", {style: "color:var(--muted)"}, r === "engineer" ? "Does the work" : "Checks the work"))); }); }); if (!any) p.body.appendChild(el("p.empty", null, "Nobody else has access yet.")); box.appendChild(p); }
+    if (me.role === "operator") box.appendChild(passwordSetup());
     var s = panel("How it is protected"), u = el("ul.list"); [["The terminal needs your key", "Each connection uses your key file or password, which is never saved. The access token alone opens no server."], ["Deployments run on GitHub", "Deployments and imports start there, with your own login."], ["Work and checks are separate", "The person who does a task can't approve it."], ["The history can't be edited", "Every step is added with its author, time and exact commit."], ["Your token is not saved", "Closing or reloading this page signs you out."]].forEach(function(x){ u.appendChild(el("li", null, el("b", null, x[0]), x[1])); }); s.body.appendChild(u); box.appendChild(s);
     box.appendChild(el("p.help", null, "To add people or change tokens, edit MATRIX_BRAIN_IDENTITIES in this Space's settings."));
+  }
+
+  function passwordSetup(){
+    var p = panel("Sign in with email and password", passwords ? "On" : "Off"), area = el("div", {style: "padding:16px;display:grid;gap:12px"}); p.body.appendChild(area);
+    if (session) { area.appendChild(el("p", {style: "margin:0"}, "To change your email or password, sign in with your access key.")); return p; }
+    var mail = el("input", {id: "pmail", type: "email", required: true, maxlength: 254, autocomplete: "username"}), one = el("input", {id: "pone", type: "password", required: true, minlength: 15, maxlength: 256, autocomplete: "new-password"}), two = el("input", {id: "ptwo", type: "password", required: true, maxlength: 256, autocomplete: "new-password"});
+    var msg = el("p.error", {role: "alert"}), go = el("button.primary", {type: "submit"}, "Continue"), f = el("form", {style: "display:grid;gap:12px"}, el("p.help", {style: "margin:0"}, passwords ? "Enter a new password to replace the current one." : "Choose a password only for Matrix OS. Your access key keeps working too."),
+      el("div", null, el("label", {"for": "pmail"}, "Email"), mail), el("div", null, el("label", {"for": "pone"}, "New password, at least 15 characters"), one), el("div", null, el("label", {"for": "ptwo"}, "Repeat the password"), two), msg, el("div.tools", null, go));
+    f.addEventListener("submit", function(e){
+      e.preventDefault(); if (one.value !== two.value) { msg.textContent = "The passwords are different."; return; }
+      go.disabled = true; msg.textContent = "";
+      api("/api/password-setup", {email: mail.value, password: one.value}).then(function(d){
+        f.reset(); area.textContent = ""; var parts = [d.settings_url ? [link(d.settings_url, "Open this Space's settings"), " and find Variables and secrets. Add each of these as a secret, not a variable. If one exists already, replace it."] : ["Add each of these to this installation's environment."]];
+        Object.keys(d.settings).forEach(function(k){ parts.push(["Name:", copyBox(k), "Value:", copyBox(d.settings[k])]); });
+        parts.push("When the Space has restarted, sign in here with your email and password."); area.appendChild(steps.apply(null, parts)); area.appendChild(el("p.help", null, "Your password is not in these values and was not saved."));
+      }, function(x){ if (x.stale) return; go.disabled = false; msg.textContent = x.message; });
+    });
+    area.appendChild(f); return p;
   }
 
   // Third-party files are loaded from this server when first needed.
@@ -918,6 +952,45 @@ details[open]>summary.os-row .disclosure{transform:rotate(180deg)}
     });
     if (had) strip.querySelector("[aria-pressed=true]").focus();
   }
+  // an assistant's terminal access: the request opens by itself wherever the operator is
+  var grants = null, accTimer = null, asked = null, accBox = el("div.stack");
+  function watchAccess(){
+    clearTimeout(accTimer); if (!me || !me.terminal) return;
+    var again = function(){ clearTimeout(accTimer); accTimer = setTimeout(watchAccess, 5000); };
+    if (document.hidden) return again();
+    api("/api/access").then(function(d){ grants = d; drawAccess(); offerAccess(); again(); }, function(e){ if (!e.stale) again(); });
+  }
+  function offerAccess(){
+    var wait = grants.items.filter(function(i){ return i.status === "waiting"; })[0];
+    if (asked && !(wait && wait.id === asked)) { asked = null; if ($("grant").open) { $("grantform").reset(); $("grant").close(); } }
+    if (!wait || asked === wait.id || document.querySelector("dialog[open]")) return;
+    asked = wait.id; $("grantform").reset(); $("gmsg").textContent = ""; $("ggo").disabled = false;
+    $("gwho").textContent = wait.assistant + " asks to run commands on one of your servers. It says:"; $("gwhy").textContent = wait.reason;
+    $("gtime").textContent = ""; grants.minutes.forEach(function(m){ $("gtime").appendChild(el("option", {value: m}, m + " minutes")); });
+    api("/api/terminal/servers").then(function(d){ $("gserver").textContent = ""; d.servers.forEach(function(x){ $("gserver").appendChild(el("option", {value: x.id}, x.name + " (" + x.username + ")")); });
+      if (!d.servers.length) { $("ggo").disabled = true; $("gmsg").textContent = "Add a server on the Terminal page first."; } $("grant").showModal(); }, function(e){ asked = null; });
+  }
+  function drawAccess(){
+    accBox.textContent = ""; if (!grants) return;
+    var open = grants.items.filter(function(i){ return i.status === "open"; });
+    if (!open.length && !grants.log.length) return;
+    var p = panel("Assistant access", open.length ? "" : "No assistant has access now");
+    open.forEach(function(i){ p.body.appendChild(el("div.row", null, el("div", null, el("b", null, i.assistant + " on " + i.server), el("small", null, i.reason)), tag(["warn", Math.ceil(i.seconds_left / 60) + " min left"]),
+      el("button", {type: "button", on: function(){ api("/api/access/" + i.id + "/revoke", {}).then(watchAccess, function(e){ if (!e.stale) { alert(e.message); watchAccess(); } }); }}, "Stop now"))); });
+    if (grants.log.length) { var was = accBox.dataset.open === "1", d = el("details", {style: "padding:12px 16px"}, el("summary", null, "Log of requests and commands")); d.open = was; d.addEventListener("toggle", function(){ accBox.dataset.open = d.open ? "1" : ""; });
+      grants.log.forEach(function(r){ d.appendChild(el("div", {style: "padding:8px 0;min-width:0"}, el("small", null, ago(r.created_at) + " · " + r.assistant + (r.server ? " · " + r.server : "") + (r.kind === "command" ? "" : " · " + r.kind)), r.detail ? el("code", {style: "display:block;white-space:pre-wrap;overflow-wrap:anywhere"}, r.detail) : null)); }); p.body.appendChild(d); }
+    accBox.appendChild(p);
+  }
+  $("gdeny").addEventListener("click", function(){ var id = asked; if (!id) return; $("grantform").reset(); $("grant").close(); api("/api/access/" + id + "/deny", {}).then(watchAccess, function(){ watchAccess(); }); });
+  $("grant").addEventListener("cancel", function(e){ e.preventDefault(); });
+  $("grantform").addEventListener("submit", function(ev){
+    ev.preventDefault(); var id = asked, f = $("gkey").files[0], pw = $("gpass").value, g = gen;
+    if (!f && !pw) { $("gmsg").textContent = "Choose your key file or enter a password."; return; }
+    if (f && f.size > 16384) { $("gmsg").textContent = "That file is too large to be a private key."; return; }
+    $("ggo").disabled = true; $("gmsg").textContent = "";
+    (f ? f.text() : Promise.resolve("")).then(function(k){ if (g !== gen) throw {stale: true}; return api("/api/access/" + id + "/approve", {code: $("gcode").value, server: $("gserver").value, minutes: Number($("gtime").value), key: k, password: pw, passphrase: $("gphrase").value}); })
+      .then(function(){ $("grantform").reset(); $("grant").close(); watchAccess(); }, function(e){ if (e.stale) return; $("ggo").disabled = false; $("gmsg").textContent = e.message; });
+  });
   function loadServers(){ api("/api/terminal/servers").then(function(d){ servers = d.servers; lab = d.sandbox; drawServers(); }, function(e){ if (!e.stale) drawServers(e.message); }); }
   function drawServers(note, labNote){
     home.textContent = ""; var p = panel("Servers"); p.firstChild.appendChild(el("button", {type: "button", on: function(){ adding = null; $("srv1").hidden = false; $("srv2").hidden = true; $("ssave").textContent = "Continue"; $("smsg").textContent = ""; $("srv").showModal(); }}, "Add a server"));
@@ -930,7 +1003,7 @@ details[open]>summary.os-row .disclosure{transform:rotate(180deg)}
     });
     if (lab) { var b = panel("Sandbox"); b.body.appendChild(el("div.row", null, el("div", null, el("b", null, lab.name), el("small", null, "Try commands and code here, away from your servers. Its files are deleted when you disconnect."), labNote ? el("small", {role: "status"}, labNote) : null),
       el("button.primary", {type: "button", on: function(){ connect(lab); }}, "Open"))); home.appendChild(b); }
-    home.appendChild(p);
+    home.appendChild(p); home.appendChild(accBox); drawAccess();
   }
   function connect(s){
     target = s; $("nmsg").textContent = "";
@@ -1114,13 +1187,13 @@ details[open]>summary.os-row .disclosure{transform:rotate(180deg)}
       o.configured ? tag([o.ok ? "ok" : "bad", o.ok ? "Connected" : "Problem"]) : d.settings_url ? link(d.settings_url, "Open settings", ".btn") : tag(["", "Not connected"])));
     a.body.appendChild(row("Matrix AI", o.configured ? "Answers when OllaBridge can't." : "Answers your chat.", tag(["ok", o.configured ? "Backup" : "Ready"])));
     if (session) b.body.appendChild(el("p.notice", null, "Sign in with your operator access key to view connector credentials."));
-    [["Claude Code", "Works on your projects, sees status and tasks, and reports finished work."], ["Claude app", "The same tools in Claude on the web or desktop."]].forEach(function(x){
+    [["Claude Code", "Works on your projects, sees status and tasks, and can ask for your servers."], ["Claude app", "The same tools in Claude on the web or desktop."]].forEach(function(x){
       if (session) { b.body.appendChild(row(x[0], x[1], tag(["", "Access key required"]))); return; }
       var area = el("div", {style: "grid-column:1/-1;min-width:0"}), r = row(x[0], x[1], el("button", {type: "button", "aria-label": "Connect " + x[0], on: function(){ if (area.firstChild) area.textContent = ""; else connectAssistant(area, d, x[0]); }}, "Connect"));
       r.appendChild(area); b.body.appendChild(r);
     });
     b.body.appendChild(row("ChatGPT", "It connects only to public addresses, and this dashboard is private.", tag(["", "Not possible yet"])));
-    connBox.appendChild(a); connBox.appendChild(b); connBox.appendChild(el("p.help", null, "Assistants can't deploy, open a server or approve their own work. ", el("a", {href: "#settings"}, "See all services")));
+    connBox.appendChild(a); connBox.appendChild(b); connBox.appendChild(el("p.help", null, "Assistants can't deploy or approve their own work. Claude Code can ask to run commands on a server, and only you can allow it, for a limited time. ", el("a", {href: "#settings"}, "See all services")));
   }
 
   // settings: every service, with a link to the place where it is managed
@@ -1297,7 +1370,7 @@ details[open]>summary.os-row .disclosure{transform:rotate(180deg)}
     token = session = ""; interacted = false; gen++; if (ctl) ctl.abort(); ctl = new AbortController(); clearInterval(timer);
     clearSecrets(); loginBusy(false);
     adding = target = null; home.textContent = draft = ""; asking = false; chatSeq++;
-    keys = {}; servers = lab = setData = null; clearTimeout(knowTimer); know = null; termBox.textContent = chatBox.textContent = knowBox.textContent = connBox.textContent = setBox.textContent = ""; chatId = ""; chats = null; ["srv", "conn"].forEach(function(d){ if ($(d).open) $(d).close(); }); $("signin").reset(); $("addserver").reset();
+    keys = {}; servers = lab = setData = null; clearTimeout(knowTimer); know = null; termBox.textContent = chatBox.textContent = knowBox.textContent = connBox.textContent = setBox.textContent = ""; chatId = ""; chats = null; clearTimeout(accTimer); grants = asked = null; accBox.textContent = ""; $("grantform").reset(); ["srv", "conn", "grant"].forEach(function(d){ if ($(d).open) $(d).close(); }); $("signin").reset(); $("addserver").reset();
     drawer(false); taskPages = 1; filter = "open"; detailSeq++;
     $("me").textContent = $("role").textContent = "";
     me = null; data = {}; fail = {}; busy = {}; picked = detail = form = null; if ($("dlg").open) $("dlg").close();
@@ -1326,7 +1399,7 @@ details[open]>summary.os-row .disclosure{transform:rotate(180deg)}
       if (attempt !== gen) return;
       $("auth").reset(); clearSecrets();
       me = s; $("me").textContent = s.name; $("role").textContent = s.role.charAt(0).toUpperCase() + s.role.slice(1);
-      $("nav-terminal").hidden = !s.terminal; $("nav-settings").hidden = $("nav-connectors").hidden = $("nav-knowledge").hidden = $("nav-runs").hidden = s.role !== "operator"; $("sport").defaultValue = s.ssh_port || 22; $("porthelp").hidden = !s.ssh_port || s.ssh_port === 22; $("gate").hidden = true; $("app").hidden = false; route(); refresh();
+      $("nav-terminal").hidden = !s.terminal; $("nav-settings").hidden = $("nav-connectors").hidden = $("nav-knowledge").hidden = $("nav-runs").hidden = s.role !== "operator"; $("sport").defaultValue = s.ssh_port || 22; $("porthelp").hidden = !s.ssh_port || s.ssh_port === 22; $("gate").hidden = true; $("app").hidden = false; route(); refresh(); watchAccess();
       timer = setInterval(function(){ if (!document.hidden) refresh(); }, 60000);
     } catch (e) {
       if (attempt === gen && !e.stale) signOut(e.message);

@@ -4,7 +4,8 @@ The ledger is not the cognitive kernel's execution API: no ledger endpoint
 executes code, approves deployments or advances a CognitiveKernelV2 run, and
 only the operator can create a scoped task. The one way to act on a machine is
 the operator's SSH terminal (brain_terminal), which needs the server's own key
-for every connection and never stores it.
+for every connection and never stores it. An assistant can run commands only
+after the operator approves it there, for a limited time (brain_access).
 
 The single exception is /api/pilot, which answers 404 unless MATRIX_PILOT=1.
 There the operator can approve one run of the fixed hello-v1 profile and later
@@ -24,7 +25,7 @@ import sqlite3
 import threading
 from contextlib import contextmanager
 
-from . import brain_auth, libsql_http
+from . import brain_access, brain_auth, libsql_http
 from .brain_sessions import DashboardSessions
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -158,7 +159,7 @@ SCHEMA = """
                     role TEXT NOT NULL, content TEXT NOT NULL,
                     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
                 );
-"""
+""" + brain_access.SCHEMA
 
 
 class Ledger:
@@ -522,6 +523,7 @@ def pilot_view(record):
 
 def make_server(identities, ledger, host="127.0.0.1", port=7860):
     knowledge, terminals = brain_knowledge.Engine(ledger), brain_terminal.Terminals()
+    desk = brain_access.AccessDesk(ledger.connection)
     workspace = Workspace(ledger, knowledge)
     admin = brain_auth.AdminLogin(identities)
     sessions = DashboardSessions(terminals.disconnect)
@@ -710,6 +712,32 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
                 return self.reply({"ok": True})
             raise Rejected(404, "not found")
 
+        def access(self, method, parts):
+            """/api/access/...: the operator decides about an assistant's terminal access."""
+            name, role = self.actor()
+            if role != "operator":
+                raise Rejected(403, "only the operator decides about access")
+            if not brain_terminal.available():
+                raise Rejected(404, "the terminal is switched off")
+            if method == "GET" and not parts:
+                return self.reply(desk.overview())
+            if method != "POST" or len(parts) != 2:
+                raise Rejected(404, "not found")
+            body = self.request_body()
+            if parts[1] == "approve":
+                fields(body, {"code", "server", "minutes", "key", "password", "passphrase"})
+                if not all(isinstance(body[k], str) for k in ("code", "key", "password", "passphrase")) or type(body["minutes"]) is not int:
+                    raise Rejected(400, "invalid approval")
+                server = workspace.server(name, body["server"])
+                done = desk.approve(name, label(parts[0]), body["code"], server, body["minutes"],
+                                    body["key"], body["password"], body["passphrase"])
+                workspace.used(server["id"])
+                return self.reply(done)
+            fields(body, set())
+            if parts[1] in ("deny", "revoke"):
+                return self.reply(getattr(desk, parts[1])(name, label(parts[0])))
+            raise Rejected(404, "not found")
+
         def chat(self, method, parts):
             """/api/chat/...: everyone with a token, own chats only."""
             name, _role = self.actor()
@@ -799,7 +827,7 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
                 raise Rejected(405, "send messages with POST")
             message = self.request_body()
             answer = (mcp_error(None, -32600, "invalid request") if not isinstance(message, dict) else
-                      mcp_respond(message, brain_connectors.tools(actor, ledger, knowledge), brain_connectors.INSTRUCTIONS))
+                      mcp_respond(message, brain_connectors.tools(actor, ledger, knowledge, desk if brain_terminal.available() else None), brain_connectors.INSTRUCTIONS))
             if answer is not None:
                 return self.reply(answer)
             self.send_response(202)
@@ -829,6 +857,20 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
                 return self.reply({"ok": True})
             if path.startswith("/api/terminal/"):
                 return self.terminal(method, path.split("/")[3:], parse_qs(parsed.query))
+            if path == "/api/password-setup" and method == "POST":
+                # Turns a new password into the settings to save. The access key is required, not a password login.
+                name, role = self.actor(key_only=True)
+                if role != "operator":
+                    raise Rejected(403, "only the operator can set up password sign-in")
+                body = self.request_body()
+                fields(body, {"email", "password"})
+                try:
+                    settings = brain_auth.setup(name, body["email"], body["password"])
+                except ValueError as exc:
+                    raise Rejected(400, str(exc)) from None
+                return self.reply({"settings": settings, "settings_url": brain_connectors.settings_url()})
+            if path == "/api/access" or path.startswith("/api/access/"):
+                return self.access(method, path.split("/")[3:])
             if path == "/mcp":
                 return self.mcp(method)
             if path == "/api/knowledge" or path.startswith("/api/knowledge/"):

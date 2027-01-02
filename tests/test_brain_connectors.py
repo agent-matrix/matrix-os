@@ -239,7 +239,8 @@ class ConnectorsTest(unittest.TestCase):
             return {t["name"] for t in self.rpc("tools/list", actor=actor)[1]["result"]["tools"]}
         common = {"systems_status", "list_tasks", "read_task", "search_knowledge"}
         self.assertEqual(names("owner"), common)
-        self.assertEqual(names("claude-code"), common | {"record_implementation"})
+        self.assertEqual(names("claude-code"), common | {"record_implementation", "terminal_request",
+                                                                  "terminal_status", "terminal_run"})
         self.assertEqual(names("dot"), common | {"record_verification"})
         self.assertEqual(self.rpc("tools/call", {"name": "record_verification"})[1]["error"]["code"], -32602)
 
