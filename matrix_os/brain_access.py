@@ -218,6 +218,13 @@ class AccessDesk:
         item.operator = operator
         return {"ok": self._end(item, "denied", "denied")}
 
+    def end_for(self, operator, assistant):
+        """When the operator takes the permission away, whatever is waiting or open ends too."""
+        for item in list(self.items.values()):
+            if item.assistant == assistant and item.status in ("waiting", "open"):
+                item.operator = operator
+                self._end(item, "revoked", "revoked")
+
     def revoke(self, operator, access_id):
         item = self.items.get(access_id)
         if item is None or item.status != "open":

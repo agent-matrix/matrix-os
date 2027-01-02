@@ -131,9 +131,18 @@ class AccessTest(unittest.TestCase):
         self.assertIn("10 to 500", self.tool("terminal_request", reason="logs"))
 
     def test_the_page_shows_when_an_assistant_connected(self):
-        self.assertEqual(self.call("/api/access", "owner")[1]["connected"], {})
+        used = lambda: {p["name"]: p["last_used"] for p in self.call("/api/people", "owner")[1]["people"]}["claude-code"]
+        self.assertIsNone(used())
         self.tool("systems_status")
-        self.assertEqual(list(self.call("/api/access", "owner")[1]["connected"]), ["claude-code"])
+        self.assertTrue(used())
+
+    def test_taking_the_permission_away_closes_the_open_server(self):
+        ask = self.tool("terminal_request", reason=REASON)
+        self.assertEqual(self.approve(ask)[0], 200)
+        self.assertEqual(self.call("/api/people/claude-code/update", "owner",
+                                   {"active": True, "permissions": {"knowledge": True, "servers": False}})[0], 200)
+        self.assertEqual(self.call("/api/access", "owner")[1]["items"], [])
+        self.assertIn("unknown tool", self.tool("terminal_run", access=ask["access"], command="id"))
 
     def test_wrong_codes_close_the_request(self):
         ask = self.tool("terminal_request", reason=REASON)
