@@ -72,7 +72,14 @@ class AdminLogin:
         self._lock = threading.Lock()
         self._failures = deque()
 
+    def confirm(self, name, password):
+        """The same check and the same limit, for somebody who is signed in already."""
+        return bool(self.enabled and name == self._name and self._check(self._email, password))
+
     def authenticate(self, email, password):
+        return self._check(_email_digest(email), password)
+
+    def _check(self, email, password):
         if not self.enabled:
             return None
         # A single expensive hash at a time. Never queue server threads or
@@ -86,7 +93,7 @@ class AdminLogin:
             if len(self._failures) >= _LIMIT:
                 raise LoginThrottled
 
-            email_ok = hmac.compare_digest(_email_digest(email) or bytes(32), self._email)
+            email_ok = hmac.compare_digest(email or bytes(32), self._email)
             supplied = _password_bytes(password)
             # Run the same verifier even for an unknown email.
             try:
