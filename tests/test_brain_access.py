@@ -130,6 +130,11 @@ class AccessTest(unittest.TestCase):
         self.assertIn("no such access", self.tool("terminal_status", access="acc_other"))
         self.assertIn("10 to 500", self.tool("terminal_request", reason="logs"))
 
+    def test_the_page_shows_when_an_assistant_connected(self):
+        self.assertEqual(self.call("/api/access", "owner")[1]["connected"], {})
+        self.tool("matrix_status")
+        self.assertEqual(list(self.call("/api/access", "owner")[1]["connected"]), ["claude-code"])
+
     def test_wrong_codes_close_the_request(self):
         ask = self.tool("terminal_request", reason=REASON)
         codes = [self.approve(ask, code="AAAAAA")[0] for _ in range(5)]

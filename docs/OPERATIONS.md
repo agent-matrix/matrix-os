@@ -261,5 +261,5 @@ or after 12 unused hours. With **Keep me signed in on this device** it lasts 30 
 or until it is unused for 7. **Sign out** ends it on this browser, and **Access → Sign
 out everywhere** ends it on all of them. Changing the key or the password does too.
 
-Opening a server still needs its SSH key each time. Showing connector credentials
-and changing the password still need the access key.
+Opening a server still needs its SSH key each time. Connector credentials and a new
+password need the access key. The page asks for it there, without signing out.
