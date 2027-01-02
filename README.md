@@ -25,21 +25,49 @@ pinned: false
 
 <p align="center">
   <a href="#quickstart">Try the dashboard</a> ·
-  <a href="#mobile">Mobile view</a> ·
-  <a href="docs/OPERATIONS.md">Operator guide</a> ·
-  <a href="#the-kernel">Kernel</a>
+  <a href="#a-look-inside">Look inside</a> ·
+  <a href="#connect-an-assistant">Connect an assistant</a> ·
+  <a href="#people-and-permissions">Permissions</a> ·
+  <a href="docs/OPERATIONS.md">Operator guide</a>
 </p>
 
 <p align="center">
-  <a href="docs/screenshots/command-center-desktop.png"><img src="docs/screenshots/command-center-desktop.png" alt="Matrix OS desktop overview with a sidebar, service health, tasks needing attention and recent agent activity" width="1000"/></a>
-  <br/><sub>Command center on desktop · Sample tasks, service checks and AI metrics</sub>
+  <a href="docs/screenshots/command-center-desktop.png"><img src="docs/screenshots/command-center-desktop.png" alt="Matrix OS overview with system health, four key figures, tasks that need attention and recent agent activity" width="1000"/></a>
+  <br/><sub>The command center. All pictures show sample data.</sub>
 </p>
+
+## A look inside
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/screenshots/task-evidence.png"><img src="docs/screenshots/task-evidence.png" alt="A task that needs repair, with its commit and the history of work and checks"/></a>
+      <p><b>See the evidence</b><br/>Every task shows who did the work, who checked it, the exact commit and what was found.</p>
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/screenshots/connector-wizard.png"><img src="docs/screenshots/connector-wizard.png" alt="A wizard at step 3 of 4, with a button that copies the command for Claude Code"/></a>
+      <p><b>Connect step by step</b><br/>A wizard shows one step at a time and confirms when the assistant has arrived.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/screenshots/access.png"><img src="docs/screenshots/access.png" alt="The Access page with the owner, three engineers and three verifiers"/></a>
+      <p><b>Know who has access</b><br/>People and assistants in one list, with their role and when they were last here.</p>
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/screenshots/permissions.png"><img src="docs/screenshots/permissions.png" alt="Switches for one assistant: access, searching documents and asking for servers"/></a>
+      <p><b>Stay in control</b><br/>One switch ends access at once. Others limit what an assistant may do.</p>
+    </td>
+  </tr>
+</table>
 
 ## Which view should I use?
 
 | What you want to do | Where to go |
 |---|---|
 | Assign work, check services or review a repair | Use the **[Command center](#command-center)** on desktop or mobile. |
+| Connect Claude or another assistant | Open **[Connectors](#connect-an-assistant)** and press **Connect**. |
+| Decide who may do what | Open **[Access](#people-and-permissions)**. |
 | Keep the earlier dashboard layout | Choose **Classic overview** in the sidebar. You keep the same session, data and permissions. |
 | Test how the kernel handles a goal, applies policy and records evidence | Run `make run` for the **[local admin console](#admin-console)**. It reads local runs. |
 
@@ -62,7 +90,7 @@ localhost and use sample inputs. Stop it with **Ctrl+C**.
 
 ## Command center
 
-In the desktop screenshot, all six services respond, yet a voice search still
+In the picture at the top, all six services respond, yet a voice search still
 times out. **System health** reports service availability. **Needs attention**
 shows which tasks need a repair or a check.
 
@@ -84,9 +112,44 @@ overview** to use the previous layout for this session, or **Command center**
 to switch back.
 
 <p align="center">
-  <a href="docs/screenshots/command-center-mobile.png"><img src="docs/screenshots/command-center-mobile.png" alt="Matrix OS on a phone, with the overview on the left and the navigation drawer open on the right" width="650"/></a>
-  <br/><sub>Mobile overview and navigation · Sample data</sub>
+  <a href="docs/screenshots/command-center-mobile.png"><img src="docs/screenshots/command-center-mobile.png" alt="Matrix OS on three phones: the overview, the connectors and a wizard step" width="900"/></a>
+  <br/><sub>Overview, connectors and a wizard on a phone</sub>
 </p>
+
+## Connect an assistant
+
+Open **Connectors** and press **Connect**. The Claude wizards end with a live check.
+
+| Assistant | What you need |
+|---|---|
+| Claude Code on the web | A chat at claude.ai/code and the key you copy in the wizard |
+| Claude Code on your computer | PowerShell on Windows, or a terminal on Mac and Linux |
+| Claude app | A custom connector with the address and keys from the wizard |
+| Another assistant | A program that can send its own header. It gets its own name and key |
+| ChatGPT | Not possible while the dashboard is private |
+
+Assistants can read the system status and their tasks, and search your documents
+if you allow it. They can't deploy or approve their own work. To run a command on
+a server, an engineer has to ask. You approve each request with your own server
+login, and the access ends after the time you choose.
+
+## People and permissions
+
+| | Owner | Engineer | Verifier |
+|---|:-:|:-:|:-:|
+| Create and cancel tasks | ✓ | – | – |
+| Record finished work | – | ✓ | – |
+| Check finished work | – | – | ✓ |
+| Search documents | ✓ | If allowed | If allowed |
+| Run commands on a server | ✓ | With approval | – |
+| Manage people, keys and connectors | ✓ | – | – |
+
+- **New keys are shown once.** Only a digest of them is stored.
+- **Turning access off works at once.** It ends logins, remembered browsers and server access.
+- **Sensitive steps ask again.** Showing a key or changing access needs your password or key.
+- **Changes are recorded.** The owner can't be locked out from this page.
+
+The [operator guide](docs/OPERATIONS.md#access) has the details.
 
 ## Private hosted collaboration gateway
 
@@ -264,6 +327,7 @@ matrix-os/
 │   ├── memory.py         # memory plane + learning from outcomes
 │   ├── brain_server.py   # authenticated collaboration gateway
 │   ├── brain_ui.py       # desktop and mobile command center
+│   ├── brain_people.py   # people, roles and permissions
 │   ├── server.py         # local kernel API and admin console
 │   ├── contracts.py http_client.py dashboard.py metrics.py evals.py cli.py
 │   └── adapters/         # service seams: base · http · gitpilot · context
@@ -287,6 +351,7 @@ matrix-os/
 |---|---|
 | `make install` | Create `.venv`, install kernel + dev deps (uv if available, else pip). |
 | `.venv/bin/python scripts/preview_dashboard.py` | Preview the command center with sample tasks on port 7861. |
+| `.venv/bin/python scripts/readme_screenshots.py` | Take the pictures in this README again (needs Playwright). |
 | `make run` | Start the local kernel API and admin console on port 8080 with automatic port fallback. |
 | `make goal GOAL="…"` | Run the governed loop once for a goal. |
 | `make test` | Run the test suite. |

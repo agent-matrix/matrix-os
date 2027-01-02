@@ -14,6 +14,7 @@ from dataclasses import dataclass
 
 IDLE_SECONDS = 15 * 60
 LIFETIME_SECONDS = 8 * 60 * 60
+CONFIRMED_SECONDS = 10 * 60
 MAX_LOGINS = 16
 
 
@@ -23,6 +24,7 @@ class _Login:
     idle: float
     deadline: float
     allowance: float = IDLE_SECONDS
+    confirmed: float = float("-inf")
 
     def expired(self, now):
         return now >= min(self.idle, self.deadline)
@@ -81,6 +83,16 @@ class DashboardSessions:
             if login:
                 login.allowance = LIFETIME_SECONDS
                 login.idle = self._clock() + LIFETIME_SECONDS
+
+    def confirm(self, key):
+        with self._lock:
+            if key in self._logins:
+                self._logins[key].confirmed = self._clock() + CONFIRMED_SECONDS
+
+    def is_confirmed(self, key):
+        with self._lock:
+            login = self._logins.get(key)
+            return bool(login and self._clock() < login.confirmed)
 
     def revoke_person(self, name):
         with self._lock:

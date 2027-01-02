@@ -22,7 +22,7 @@ def task(i,goal,target,*steps):
     for n,(k,o) in enumerate(steps):
         if k=="implementation": L.update(EN,i,k,{"event_id":f"i{n}-{i}","commit":"2dbeb8a1"*5,"summary":"Merge and publish now happen in one step. 15 tests pass."}); last=f"i{n}-{i}"
         else: L.update(VE,i,k,{"event_id":f"v{n}-{i}","commit":"2dbeb8a1"*5,"implementation_event":last,"outcome":o,"summary":"Four race scenarios run at this commit."})
-task("race-031","Fix the race between two dashboard refreshes","ruslanmv/matrixhub",("implementation",0),("verification","PASS"))
+task("race-031","Fix the race between two dashboard refreshes","agent-matrix/matrix-hub",("implementation",0),("verification","PASS"))
 task("hub-search","Make catalog search answer within the 3 second limit","agent-matrix/matrix-hub, branch ultimate",("implementation",0))
 task("xss","<img src=x onerror=document.title='pwned'> Check that labels are shown as text","example/repo",("implementation",0),("verification","FAIL"))
 task("todo","Write the release notes","agent-matrix/matrix-hub")

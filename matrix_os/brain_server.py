@@ -26,7 +26,7 @@ import threading
 import time
 from contextlib import contextmanager
 
-from . import brain_access, brain_auth, libsql_http
+from . import brain_access, brain_auth, brain_people, libsql_http
 from .brain_sessions import DEVICE_SCHEMA, LIFETIME_SECONDS, DashboardSessions, Devices
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -82,6 +82,7 @@ class Identities:
 
     def __init__(self, raw="{}"):
         self.entries = {}
+        self.people = None   # the operator's changes to everyone else, see brain_people
         tokens = set()
         for name, spec in json_object(raw).items():
             label(name)
@@ -116,18 +117,31 @@ class Identities:
         for name, (role, digest) in self.entries.items():
             if hmac.compare_digest(supplied, digest):
                 match = (name, role)
+        if match is None and self.people:
+            name = self.people.match(supplied)
+            match = (name, self.people.rows()[name]["role"]) if name else None
         if match is None:
             raise Rejected(401, "authentication required")
+        if match[1] != "operator" and self.people and not self.people.active(match[0]):
+            raise Rejected(401, "this access is turned off")
         return match
 
     def role(self, name):
-        return self.entries.get(name, (None, None))[0]
+        role = self.entries.get(name, (None, None))[0]
+        return role if role == "operator" or not self.people else self.people.role(name)
+
+    def names(self, role):
+        return self.people.names(role) if self.people else sorted(n for n, (x, _d) in self.entries.items() if x == role)
+
+    def may(self, name, permission):
+        return self.role(name) == "operator" or not self.people or self.people.may(name, permission)
 
     def proof(self, name):
         """Changes whenever this person's key, role or dashboard password changes."""
-        if name not in self.entries:
+        role = self.role(name)
+        digest = self.entries[name][1] if name in self.entries else self.people.digest(name) if self.people else None
+        if role is None or digest is None:
             return None
-        role, digest = self.entries[name]
         password = os.getenv("MATRIX_ADMIN_PASSWORD_HASH", "") if role == "operator" else ""
         return hashlib.sha256(digest + role.encode() + b"\0" + password.encode()).hexdigest()
 
@@ -168,7 +182,7 @@ SCHEMA = """
                     role TEXT NOT NULL, content TEXT NOT NULL,
                     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
                 );
-""" + brain_access.SCHEMA + DEVICE_SCHEMA
+""" + brain_access.SCHEMA + DEVICE_SCHEMA + brain_people.SCHEMA
 
 
 class Ledger:
@@ -534,10 +548,10 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
     knowledge, terminals = brain_knowledge.Engine(ledger), brain_terminal.Terminals()
     desk = brain_access.AccessDesk(ledger.connection)
     workspace = Workspace(ledger, knowledge)
+    people = identities.people = brain_people.People(ledger.connection, identities.entries)
     admin = brain_auth.AdminLogin(identities)
     sessions = DashboardSessions(terminals.disconnect)
     devices = Devices(ledger.connection, identities.proof)
-    connected = {}   # assistant -> when it last used /mcp, since this start
     # This flag is outside the hash-pinned script. Never render operator details.
     index = INDEX.replace('data-password="false"', 'data-password="true"', 1) if admin.enabled else INDEX
 
@@ -768,6 +782,73 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
                 return self.reply({"ok": True})
             raise Rejected(404, "not found")
 
+        def confirmed(self):
+            """A login that only opened the page is not enough to show keys or change who has access."""
+            if self.session_key is not None and not sessions.is_confirmed(self.session_key):
+                raise Rejected(428, "confirmation required")
+
+        def confirm(self):
+            """The operator's password or access key again. It counts for ten minutes, for this login only."""
+            name, role = self.actor()
+            if role != "operator" or self.session_key is None:
+                raise Rejected(400, "nothing to confirm")
+            body = self.request_body()
+            fields(body, {"secret"})
+            secret = body["secret"]
+            try:
+                good = isinstance(secret, str) and identities.authenticate(None, secret.strip()) == (name, role)
+            except Rejected:
+                good = False
+            if not good:
+                try:
+                    good = admin.confirm(name, secret)
+                except brain_auth.LoginThrottled:
+                    raise Rejected(429, "try again in a minute") from None
+            if not good:
+                raise Rejected(403, "not accepted")
+            sessions.confirm(self.session_key)
+            return self.reply({"ok": True})
+
+        def manage_people(self, method, parts):
+            """/api/people/...: who has access and what they may do. Operators only."""
+            operator, role = self.actor()
+            if role != "operator":
+                raise Rejected(403, "only the operator manages access")
+            if method == "GET" and not parts:
+                return self.reply(people.overview())
+            if method != "POST" or len(parts) not in (0, 2):
+                raise Rejected(404, "not found")
+            body = self.request_body()
+            self.confirmed()
+            if not parts:
+                fields(body, {"name", "role", "permissions"})
+                return self.reply(people.add(operator, body["name"], body["role"], body["permissions"]))
+            name, action = parts
+            if action == "update":
+                fields(body, {"active", "permissions"})
+                people.update(operator, name, body["active"], body["permissions"])
+                if not body["active"]:
+                    self.end_access(operator, name)
+                elif not identities.may(name, "servers"):
+                    desk.end_for(operator, name)
+                return self.reply({"ok": True})
+            fields(body, set())
+            if action == "key":
+                fresh = people.renew(operator, name)
+                self.end_access(operator, name)
+                return self.reply(fresh)
+            if action == "remove":
+                people.remove(operator, name)
+                self.end_access(operator, name)
+                return self.reply({"ok": True})
+            raise Rejected(404, "not found")
+
+        def end_access(self, operator, name):
+            """Everything this person has open now: logins, remembered browsers and server access."""
+            sessions.revoke_person(name)
+            desk.end_for(operator, name)
+            devices.remove_person(name)
+
         def access(self, method, parts):
             """/api/access/...: the operator decides about an assistant's terminal access."""
             name, role = self.actor()
@@ -776,7 +857,7 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
             if not brain_terminal.available():
                 raise Rejected(404, "the terminal is switched off")
             if method == "GET" and not parts:
-                return self.reply({**desk.overview(), "connected": dict(connected)})
+                return self.reply(desk.overview())
             if method != "POST" or len(parts) != 2:
                 raise Rejected(404, "not found")
             body = self.request_body()
@@ -802,7 +883,10 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
             if method == "GET" and len(parts) == 1:
                 return self.reply({"messages": workspace.messages(name, label(parts[0]))})
             if method == "POST" and not parts:
-                return self.reply(workspace.send(name, self.request_body()))
+                body = self.request_body()
+                if isinstance(body, dict) and not identities.may(name, "knowledge"):
+                    body["knowledge"] = False
+                return self.reply(workspace.send(name, body))
             if method == "POST" and len(parts) == 2 and parts[1] == "remove":
                 self.request_body()
                 return self.reply(workspace.remove_chat(name, label(parts[0])))
@@ -856,9 +940,11 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
 
         def knowledge(self, method, parts):
             """/api/knowledge/...: everyone with a token can search, operators manage."""
-            _name, role = self.actor()
+            name, role = self.actor()
             if role != "operator" and parts != ["search"]:
                 raise Rejected(403, "the knowledge engine is restricted to operators")
+            if not identities.may(name, "knowledge"):
+                raise Rejected(403, "searching documents is turned off for you")
             if method == "GET" and not parts:
                 return self.reply(knowledge.overview())
             if method != "POST":
@@ -881,10 +967,11 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
             actor = self.actor(key_only=True)
             if method != "POST":
                 raise Rejected(405, "send messages with POST")
-            connected[actor[0]] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+            people.touch(actor[0])
             message = self.request_body()
             answer = (mcp_error(None, -32600, "invalid request") if not isinstance(message, dict) else
-                      mcp_respond(message, brain_connectors.tools(actor, ledger, knowledge, desk if brain_terminal.available() else None), brain_connectors.INSTRUCTIONS))
+                      mcp_respond(message, brain_connectors.tools(actor, ledger, knowledge if identities.may(actor[0], "knowledge") else None,
+                                                                   desk if brain_terminal.available() and identities.may(actor[0], "servers") else None), brain_connectors.INSTRUCTIONS))
             if answer is not None:
                 return self.reply(answer)
             self.send_response(202)
@@ -921,17 +1008,24 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
             if path.startswith("/api/terminal/"):
                 return self.terminal(method, path.split("/")[3:], parse_qs(parsed.query))
             if path == "/api/password-setup" and method == "POST":
-                # Turns a new password into the settings to save. The access key is required, not a password login.
-                name, role = self.actor(key_only=True)
+                # Turns a new password into the settings to save.
+                name, role = self.actor()
                 if role != "operator":
                     raise Rejected(403, "only the operator can set up password sign-in")
                 body = self.request_body()
+                self.confirmed()
                 fields(body, {"email", "password"})
                 try:
                     settings = brain_auth.setup(name, body["email"], body["password"])
                 except ValueError as exc:
                     raise Rejected(400, str(exc)) from None
                 return self.reply({"settings": settings, "settings_url": brain_connectors.settings_url()})
+            if path == "/api/confirm":
+                if method != "POST":
+                    raise Rejected(405, "use POST")
+                return self.confirm()
+            if path == "/api/people" or path.startswith("/api/people/"):
+                return self.manage_people(method, path.split("/")[3:])
             if path == "/api/access" or path.startswith("/api/access/"):
                 return self.access(method, path.split("/")[3:])
             if path == "/mcp":
@@ -943,31 +1037,34 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
             if method == "GET" and path in ("/api/session", "/api/services", "/api/workflows",
                                              "/api/task-activity"):
                 name, role = self.actor()
+                if role != "operator" and path == "/api/session":
+                    people.touch(name)
                 if path == "/api/task-activity":
                     return self.reply(ledger.task_activity((name, role)))
                 if path == "/api/services":
                     return self.reply(brain_systems.services())
                 if path == "/api/workflows":
                     return self.reply(brain_systems.workflows())
-                session = {"name": name, "role": role, "knowledge": brain_knowledge.configured(),
+                session = {"name": name, "role": role, "knowledge": brain_knowledge.configured() and identities.may(name, "knowledge"),
                            "chats_recorded": brain_monitor.stores_text(),
                            "terminal": role == "operator" and brain_terminal.available()}
                 if session["terminal"]:
                     session["ssh_port"] = 8080 if os.getenv("SPACE_ID") else 22
                 if role == "operator":  # to assign a new task
-                    session["people"] = {r: sorted(n for n, (x, _d) in identities.entries.items() if x == r)
-                                         for r in ("engineer", "verifier")}
+                    session["people"] = {r: identities.names(r) for r in ("engineer", "verifier")}
                 return self.reply(session)
             if path in ("/api/connectors", "/api/connectors/access"):
-                _name, role = self.actor(key_only=path == "/api/connectors/access")
+                _name, role = self.actor()
                 if role != "operator":
                     raise Rejected(403, "connectors are restricted to operators")
                 if (method == "GET") != (path == "/api/connectors"):
                     raise Rejected(405, "method not allowed")
                 if method == "POST":
                     fields(self.request_body(), set())
+                    self.confirmed()
                     return self.reply(brain_connectors.access(identities))
-                return self.reply(brain_connectors.overview())
+                return self.reply({**brain_connectors.overview(), "assistant": next(
+                    (p for p in people.overview()["people"] if p["name"] == brain_connectors.assistant(identities)), None)})
             if method == "GET" and path == "/api/settings":
                 actor = self.actor()
                 if actor[1] != "operator":
@@ -1015,7 +1112,7 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
                 self.handle_route(method)
             except Rejected as exc:
                 self.reply({"error": str(exc)}, exc.status)
-            except (brain_terminal.TerminalError, brain_knowledge.KnowledgeError) as exc:
+            except (brain_terminal.TerminalError, brain_knowledge.KnowledgeError, brain_people.PeopleError) as exc:
                 self.reply({"error": str(exc), "message": str(exc)}, exc.status)
             except brain_chat.ChatError as exc:
                 self.reply({"error": str(exc), "message": str(exc)}, 502)
