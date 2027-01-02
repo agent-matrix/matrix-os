@@ -23,6 +23,10 @@
 - Use the `improve-matrix-os` skill for changes to the dashboard.
 - Never merge to `master` or change the Space's settings without the owner's explicit approval. A merge deploys: `.github/workflows/integration.yml` sends every tested push on `master` to the Space.
 
-## "Connect to Matrix OS" in a cloud session
+- When the owner says "Connect to Matrix OS", or asks how the systems are doing, use the `connect-matrix-os` skill. Never take a key from the chat.
 
-When the owner asks this, never take a key from the chat. Ask for it with the secure credential form: the host is the Space's `*.hf.space` address, the header is `X-Matrix-Token` and the value is the one **Connectors → Claude Code on the web** copies. A private Space also needs a Hugging Face read token in `Authorization`, saved the same way. Then call `POST /mcp` on that host (`initialize`, `tools/list`, `matrix_status`). The dashboard shows the connection by itself. This role cannot approve, merge or deploy.
+## Releasing
+
+- Work on `ultimate` and push there. The owner merges a clean `dev-v…` version into `master`, and GitHub then tests and deploys it.
+- After a merge, check the `deploy` job, the live page and that the saved data is still there.
+- The owner's rules, the release tool and the open work are in the handbook of the private QA repository. Ask for access to it if this session doesn't have it.
