@@ -26,7 +26,7 @@ import threading
 from contextlib import contextmanager
 
 from . import brain_access, brain_auth, libsql_http
-from .brain_sessions import DashboardSessions
+from .brain_sessions import DEVICE_SCHEMA, LIFETIME_SECONDS, DashboardSessions, Devices
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit, parse_qs
@@ -122,6 +122,14 @@ class Identities:
     def role(self, name):
         return self.entries.get(name, (None, None))[0]
 
+    def proof(self, name):
+        """Changes whenever this person's key, role or dashboard password changes."""
+        if name not in self.entries:
+            return None
+        role, digest = self.entries[name]
+        password = os.getenv("MATRIX_ADMIN_PASSWORD_HASH", "") if role == "operator" else ""
+        return hashlib.sha256(digest + role.encode() + b"\0" + password.encode()).hexdigest()
+
 
 def canonical(obj):
     return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
@@ -159,7 +167,7 @@ SCHEMA = """
                     role TEXT NOT NULL, content TEXT NOT NULL,
                     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
                 );
-""" + brain_access.SCHEMA
+""" + brain_access.SCHEMA + DEVICE_SCHEMA
 
 
 class Ledger:
@@ -527,6 +535,7 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
     workspace = Workspace(ledger, knowledge)
     admin = brain_auth.AdminLogin(identities)
     sessions = DashboardSessions(terminals.disconnect)
+    devices = Devices(ledger.connection, identities.proof)
     # This flag is outside the hash-pinned script. Never render operator details.
     index = INDEX.replace('data-password="false"', 'data-password="true"', 1) if admin.enabled else INDEX
 
@@ -546,7 +555,7 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
             super().setup()
             self.connection.settimeout(10)
 
-        def reply(self, body, status=200, content_type="application/json"):
+        def reply(self, body, status=200, content_type="application/json", cookie=None):
             data = (body.encode() if isinstance(body, str)
                     else json.dumps(body, ensure_ascii=False).encode())
             self.send_response(status)
@@ -554,6 +563,8 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
+            if cookie is not None:
+                self.send_header("Set-Cookie", cookie)
             if content_type.startswith("text/html"):
                 self.send_header("Content-Security-Policy", HTML_HEADERS["Content-Security-Policy"])
                 self.send_header("Referrer-Policy", HTML_HEADERS["Referrer-Policy"])
@@ -579,6 +590,49 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
             if not actor:
                 raise Rejected(401, "sign in again")
             return actor
+
+        # Hugging Face shows a Space inside its own page, so the cookie has to work in a frame.
+        # Partitioned ties it to that page. It is never accepted in place of a login or a key.
+        COOKIE = "__Host-matrix_device"
+
+        def device_cookie(self, value, seconds=None):
+            age = "" if seconds is None else f" Max-Age={seconds};"
+            return f"{self.COOKIE}={value}; Path=/;{age} Secure; HttpOnly; SameSite=None; Partitioned"
+
+        def device_value(self):
+            for part in self.headers.get("Cookie", "").split(";"):
+                key, _, value = part.strip().partition("=")
+                if key == self.COOKIE:
+                    return value
+            return None
+
+        def device(self, action):
+            """/api/device/...: remember this browser, open a login with it, or forget it."""
+            body = self.request_body()
+            if action == "remember":
+                fields(body, {"keep"})
+                if not isinstance(body["keep"], bool):
+                    raise Rejected(400, "keep must be true or false")
+                name, _role = self.actor()
+                value = devices.add(name, body["keep"])
+                sessions.extend(self.session_key)
+                return self.reply({"ok": True}, cookie=self.device_cookie(
+                    value, devices.seconds(True)[1] if body["keep"] else None))
+            fields(body, {"everywhere"} if action == "forget" else set())
+            if action == "open":
+                name = devices.open(self.device_value())
+                if name is None:
+                    return self.reply({"session": None})
+                return self.reply({"session": sessions.issue((name, identities.role(name)), idle=LIFETIME_SECONDS)})
+            if action == "forget":
+                if body["everywhere"] is True:
+                    name, _role = self.actor()
+                    devices.remove_person(name)
+                    sessions.revoke_person(name)
+                else:
+                    devices.remove(self.device_value())
+                return self.reply({"ok": True}, cookie=self.device_cookie("", 0))
+            raise Rejected(404, "not found")
 
         def login(self):
             if not admin.enabled:
@@ -855,6 +909,12 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
                 fields(self.request_body(), set())
                 sessions.revoke(self.session_key)
                 return self.reply({"ok": True})
+            if path.startswith("/api/device/"):
+                if method != "POST":
+                    raise Rejected(405, "use POST")
+                if parsed.query or self.headers.get("Sec-Fetch-Site", "same-origin") != "same-origin":
+                    raise Rejected(403, "same-origin request required")
+                return self.device(path[12:])
             if path.startswith("/api/terminal/"):
                 return self.terminal(method, path.split("/")[3:], parse_qs(parsed.query))
             if path == "/api/password-setup" and method == "POST":

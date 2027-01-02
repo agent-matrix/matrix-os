@@ -129,6 +129,13 @@ default password, automatic role assignment or email reset route.
   output do not extend the idle deadline. The server expires inactive
   sessions after 15 minutes and all sessions after eight hours. A new login
   beyond 16 sessions evicts the least recently active session.
+- After a sign-in the page calls `POST /api/device/remember`. The browser gets
+  a random value in a `__Host-` cookie that is `HttpOnly`, `Secure` and
+  `Partitioned`. Only its digest is stored in the database, so it survives a
+  restart. `POST /api/device/open` exchanges it for a new session, and
+  `/api/device/forget` removes it. The cookie authorizes no other route. A
+  session of a remembered browser has no 15-minute idle limit, only the
+  eight-hour one. A new key, role or password makes the cookie useless.
 - `POST /api/logout` with the session header and an empty JSON object revokes
   that login and disconnects its live terminals. A restart clears sessions.
   Run one gateway process per Space. Multiple replicas would require shared
@@ -158,7 +165,7 @@ Send JSON only; body size bounded. Unknown fields, malformed IDs and wrong/stale
 The root README HF front matter selects Docker and port 7860. The Dockerfile runs the gateway as non-root UID 1000, not `matrix-os serve`. The app binds to 0.0.0.0:7860 inside the container.
 
 1. Review and merge this PR separately. Create a **private Docker Space** (e.g. `matrix-os-brain`) using your own authorized HF account.
-2. Upload the reviewed source snapshot from an exact commit; use a clean archive/export, not the existing private QA issue history, .env, local state or account credentials. Do not configure public write access. No automatic deployment workflow is included.
+2. Upload the reviewed source snapshot from an exact commit; use a clean archive/export, not the existing private QA issue history, .env, local state or account credentials. Do not configure public write access. In this repository, tested pushes to `master` are deployed automatically (see [operations](OPERATIONS.md#automatic-deployment-to-the-space)).
 3. In Space Settings add the server secret `MATRIX_BRAIN_IDENTITIES` only when ready to authorize actual participants. The Space may also require its own HF authentication in addition to gateway authentication. Use HTTPS and a supported secure client; if a platform cannot access a private Space, continue with the GitHub relay. Do not make the Space public as a workaround.
 4. Configure `MATRIX_BRAIN_DB` on a real single-writer local/block filesystem. The default container file is **ephemeral across rebuild/restarts** on ordinary Spaces. For a demo, use synthetic nonsensitive tasks and accept resets. For live durable coordination use an externally backed transactional datastore or compatible persistent local volume with tested backup/restore; do not run SQLite directly on an object-storage FUSE mount. This PR does not implement a remote database adapter or claim restart persistence on free HF hardware.
 5. Check authenticated role separation, restart durability, private visibility and the full owner → engineer → verifier → repair/pass loop using a synthetic repository. Free Spaces can sleep; no always-on/instant delivery guarantee. Add rate limiting, backup, monitoring and independent credential/role review before real use.

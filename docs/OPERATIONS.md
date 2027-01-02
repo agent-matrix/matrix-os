@@ -75,7 +75,9 @@ To change the password, repeat the helper and replace the hash. Removing the
 hash disables password sign-in. A gateway restart ends all password sessions.
 Keep the identity and key in place. No email service or mailbox access is used.
 
-Password sessions end after 15 minutes of inactivity or eight hours total.
+A session lasts at most eight hours. The page then opens a new one by itself
+while this browser is remembered (see *Staying signed in*). A browser that
+refuses cookies is signed out after 15 minutes without use.
 Signing out closes the terminals opened in that session. To reveal connector
 credentials, sign in with the operator key. Agents and MCP clients keep using
 their own keys. See [session and API behavior](hf-brain-space.md#password-sessions).
@@ -234,3 +236,30 @@ the **Terminal** page, next to **Stop now**. The output is not logged.
 
 Closing the dashboard does not end the access. The time limit, **Stop now** and a
 restart of Matrix OS do.
+
+## Automatic deployment to the Space
+
+A push to `master` is tested by GitHub and then sent to the private Space. Nothing
+is deployed when a test fails. The job waits until the Space runs the new version.
+Files that were removed from the repository are removed from the Space too.
+Variables, secrets and saved data are never touched.
+
+Setup, once:
+
+1. On Hugging Face, create a token of the type **Fine-grained** that can write only
+   to this Space's repository.
+2. On GitHub, open this repository's **Settings → Secrets and variables → Actions**
+   and add it as the repository secret `HF_TOKEN`.
+
+To go back, revert the change on `master`. The revert is deployed the same way.
+
+## Staying signed in
+
+After a sign-in, the browser keeps a cookie that no script can read. Opening or
+reloading the page then signs you in without asking. It ends when the browser closes
+or after 12 unused hours. With **Keep me signed in on this device** it lasts 30 days,
+or until it is unused for 7. **Sign out** ends it on this browser, and **Access → Sign
+out everywhere** ends it on all of them. Changing the key or the password does too.
+
+Opening a server still needs its SSH key each time. Showing connector credentials
+and changing the password still need the access key.
