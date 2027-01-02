@@ -23,6 +23,7 @@ import re
 import secrets
 import sqlite3
 import threading
+import time
 from contextlib import contextmanager
 
 from . import brain_access, brain_auth, libsql_http
@@ -536,6 +537,7 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
     admin = brain_auth.AdminLogin(identities)
     sessions = DashboardSessions(terminals.disconnect)
     devices = Devices(ledger.connection, identities.proof)
+    connected = {}   # assistant -> when it last used /mcp, since this start
     # This flag is outside the hash-pinned script. Never render operator details.
     index = INDEX.replace('data-password="false"', 'data-password="true"', 1) if admin.enabled else INDEX
 
@@ -774,7 +776,7 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
             if not brain_terminal.available():
                 raise Rejected(404, "the terminal is switched off")
             if method == "GET" and not parts:
-                return self.reply(desk.overview())
+                return self.reply({**desk.overview(), "connected": dict(connected)})
             if method != "POST" or len(parts) != 2:
                 raise Rejected(404, "not found")
             body = self.request_body()
@@ -879,6 +881,7 @@ def make_server(identities, ledger, host="127.0.0.1", port=7860):
             actor = self.actor(key_only=True)
             if method != "POST":
                 raise Rejected(405, "send messages with POST")
+            connected[actor[0]] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
             message = self.request_body()
             answer = (mcp_error(None, -32600, "invalid request") if not isinstance(message, dict) else
                       mcp_respond(message, brain_connectors.tools(actor, ledger, knowledge, desk if brain_terminal.available() else None), brain_connectors.INSTRUCTIONS))
