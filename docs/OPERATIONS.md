@@ -48,7 +48,10 @@ open the same tasks, chats and saved servers. Private Space access still applies
 1. Keep a working operator key available. Check which entry in
    `MATRIX_BRAIN_IDENTITIES` has the role `operator`. If that entry is named
    `owner`, for example, set `MATRIX_ADMIN_IDENTITY` to `owner`.
-2. From a trusted local checkout, generate a hash. Use a password manager
+2. In the dashboard, sign in with the operator's access key, open **Access** and
+   fill in **Sign in with email and password**. It shows the exact secrets to
+   save in step 3 and keeps nothing. Alternatively, generate a hash from a
+   trusted local checkout. Use a password manager
    to create a unique Matrix OS password of 15–256 characters. Keep your
    mailbox password separate. The helper prompts twice without echoing.
 
@@ -216,3 +219,18 @@ If the chat does not answer either, the first checks for the Hub are `docker ps 
 | "The server's identity has changed" | Do not connect until you know why. After a reinstall, remove the server and add it again |
 | "Qdrant can't be reached" | Free clusters are suspended after a week without use: reactivate it in the Qdrant console |
 | "Matrix AI is busy" | Wait a minute and send the message again |
+
+## Let Claude Code run commands on a server
+
+Once Claude Code is connected, it can ask for one of your saved servers. The
+dashboard opens a window wherever you are in it. Type the code that Claude Code
+shows you, choose the server and 15, 30 or 60 minutes, and sign in with your key.
+Choose **Deny** if you didn't ask for it.
+
+Claude Code can then run single commands as that server user. If that user can
+use `sudo`, so can Claude Code. It never receives your key or password, and it
+cannot type into a prompt. Every command is logged before it runs. The log is on
+the **Terminal** page, next to **Stop now**. The output is not logged.
+
+Closing the dashboard does not end the access. The time limit, **Stop now** and a
+restart of Matrix OS do.

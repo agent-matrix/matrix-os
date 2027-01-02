@@ -146,6 +146,38 @@ def _from_ppk(text, passphrase):
         return out.read_text()
 
 
+def sign_in(server, key="", password="", passphrase=""):
+    """An authenticated connection to a saved server. The identity is checked before any credential is sent."""
+    if not key and not password:
+        raise TerminalError("Choose a key file or enter a password.")
+    pkey = load_key(key, passphrase) if key else None
+    transport = _transport(server["host"], server["port"])
+    try:
+        # before any credential is sent
+        if fingerprint(transport.get_remote_server_key()) != server["fingerprint"]:
+            raise TerminalError("Stopped: this server's identity has changed since you saved it. If you "
+                                "reinstalled the server, remove it here and add it again.", 409)
+        try:
+            if pkey is not None:
+                left = transport.auth_publickey(server["username"], pkey)
+                if left and password:   # the server asks for both
+                    transport.auth_password(server["username"], password)
+            else:
+                transport.auth_password(server["username"], password)
+        except paramiko.SSHException:
+            raise TerminalError("The server refused the sign-in. Check the user name and the key.") from None
+        if not transport.is_authenticated():
+            raise TerminalError("The server refused the sign-in. Check the user name and the key.")
+        transport.set_keepalive(30)
+        return transport
+    except TerminalError:
+        transport.close()
+        raise
+    except (OSError, EOFError, paramiko.SSHException):
+        transport.close()
+        raise TerminalError("The server closed the connection.", 502) from None
+
+
 class Session:
     def __init__(self, owner, transport, channel):
         self.id = secrets.token_urlsafe(18)
@@ -249,33 +281,11 @@ class Terminals:
 
     def open(self, owner, server, key="", password="", passphrase="", cols=80, rows=24):
         self._room()
-        if not key and not password:
-            raise TerminalError("Choose a key file or enter a password.")
-        pkey = load_key(key, passphrase) if key else None
-        transport = _transport(server["host"], server["port"])
+        transport = sign_in(server, key, password, passphrase)
         try:
-            # before any credential is sent
-            if fingerprint(transport.get_remote_server_key()) != server["fingerprint"]:
-                raise TerminalError("Stopped: this server's identity has changed since you saved it. If you "
-                                    "reinstalled the server, remove it here and add it again.", 409)
-            try:
-                if pkey is not None:
-                    left = transport.auth_publickey(server["username"], pkey)
-                    if left and password:   # the server asks for both
-                        transport.auth_password(server["username"], password)
-                else:
-                    transport.auth_password(server["username"], password)
-            except paramiko.SSHException:
-                raise TerminalError("The server refused the sign-in. Check the user name and the key.") from None
-            if not transport.is_authenticated():
-                raise TerminalError("The server refused the sign-in. Check the user name and the key.")
-            transport.set_keepalive(30)
             channel = transport.open_session(timeout=CONNECT_SECONDS)
             channel.get_pty(term="xterm-256color", width=cols, height=rows)
             channel.invoke_shell()
-        except TerminalError:
-            transport.close()
-            raise
         except (OSError, EOFError, paramiko.SSHException):
             transport.close()
             raise TerminalError("The server closed the connection.", 502) from None
