@@ -1163,7 +1163,9 @@ details[open]>summary.os-row .disclosure{transform:rotate(180deg)}
     api("/api/connectors/access", {}).then(function(k){
       area.textContent = "";
       if (!k.matrix || (d.private_space && !k.hugging_face)) { area.appendChild(el("p.help", {role: "alert"}, !k.matrix ? "MATRIX_BRAIN_IDENTITIES has no usable token for claude-code. Use only letters, digits, - and _." : "HF_READ_TOKEN doesn't look like a Hugging Face token. It starts with hf_.")); return; }
-      if (name === "Claude Code") area.appendChild(steps("On your own computer, where Claude Code is installed, open the Start menu, type PowerShell and open it. Don't use PuTTY or the Terminal tab here: those run on your server.",
+      if (name === "Claude Code") area.appendChild(steps("On your own computer, open the Start menu, type PowerShell and open it. Don't use PuTTY or the Terminal tab here: those run on your server.",
+        ["Install Claude Code, if you don't have it yet. Paste this, press Enter and wait until it finishes:", copyBox(d.install.windows), el("details", null, el("summary", null, "On a Mac or Linux"), copyBox(d.install.other))],
+        "Close PowerShell and open it again. Otherwise it says that “claude” is not recognized.",
         ["Paste this and press Enter. You do this only once:", copyBox("claude mcp add --scope user --transport http matrix-os " + d.address + (d.private_space ? ' --header "Authorization: Bearer ' + k.hugging_face + '"' : "") + ' --header "X-Matrix-Token: ' + k.matrix + '"')], "Start Claude Code in any folder and ask: “What is the status of my Matrix systems?”"));
       else area.appendChild(steps(["In Claude, open Settings, then Connectors, and add a custom connector with this address:", copyBox(d.address)], ["For sign-in, choose API key and paste:", copyBox(k.hugging_face || "")], ["Add an extra header named X-Matrix-Token and paste:", copyBox(k.matrix)]));
       area.appendChild(el("p.help", null, "This contains your keys. Don't share it."));

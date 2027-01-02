@@ -23,6 +23,9 @@ def overview():
         host = os.getenv("SPACE_HOST", "")
         space = os.getenv("SPACE_ID", "")
         return {"tokens_url": HF_TOKENS, "settings_url": SPACE_SETTINGS.format(space) if re.fullmatch(r"[\w.-]+/[\w.-]+", space) else None,
+                # The official installers (code.claude.com/docs/en/setup). The page itself may hold no address.
+                "install": {"windows": "irm https://claude.ai/install.ps1 | iex",
+                            "other": "curl -fsSL https://claude.ai/install.sh | bash"},
                 "address": f"https://{host}/mcp" if re.fullmatch(r"[a-z0-9.-]+", host) else "/mcp",
                 "private_space": bool(space), "read_token": bool(os.getenv("HF_READ_TOKEN", "").strip()), "ollabridge": bridge.result()}
 
