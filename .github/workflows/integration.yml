@@ -17,3 +17,22 @@ jobs:
         with: {python-version: "3.11"}
       - run: bash scripts/check-package.sh
       - run: for p in safe dev full; do docker compose -f "compose/docker-compose.$p.yml" config --quiet; done
+
+  # Every merge to master goes to the private Space, but only after both jobs above pass.
+  deploy:
+    needs: [validate, package]
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions: {contents: read}
+    concurrency: {group: deploy-space, cancel-in-progress: false}
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - run: python -m pip install --quiet "huggingface_hub>=0.34,<2"
+      - run: python scripts/deploy_space.py
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_SPACE: ruslanmv/matrix-os

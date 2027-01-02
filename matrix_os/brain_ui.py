@@ -265,6 +265,7 @@ details[open]>summary.os-row .disclosure{transform:rotate(180deg)}
         <button type="button" class="quiet" id="toggleToken" aria-label="Show access key" aria-pressed="false" aria-controls="token"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M2 12S6 5 12 5s10 7 10 7-4 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg></button>
       </div>
       <p class="help" id="tokenhelp">Use your existing Matrix OS key. Your role and permissions stay the same.</p></div>
+    <label style="display:flex;gap:10px;align-items:center;font-weight:400;min-height:24px"><input type="checkbox" id="keep" style="width:18px;height:18px;min-height:0;flex:none;margin:0;accent-color:var(--brand)">Keep me signed in on this device</label>
     <p class="error" id="msg" role="alert"></p>
     <button type="submit" id="loginButton" class="primary">Sign in<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
   </form>
@@ -418,7 +419,7 @@ details[open]>summary.os-row .disclosure{transform:rotate(180deg)}
     fetch(path, {method: "POST", headers: headers, body: "{}", keepalive: true, redirect: "error"}).catch(function(){});
   }
   function unauthorized(){
-    signOut(session ? "Your session has expired. Sign in again." : "Your access key was not accepted.");
+    var was = session; signOut(session ? "Your session has expired. Sign in again." : "Your access key was not accepted."); if (was) reopen();
   }
   function api(path, body){
     var g = gen, login = path === "/api/login";
@@ -900,13 +901,14 @@ details[open]>summary.os-row .disclosure{transform:rotate(180deg)}
     var a = panel("You"), f = el("dl.facts", {style: "padding:18px"}); [["Name", me.name], ["Role", me.role], ["You can", CAN[me.role]]].forEach(function(x){ f.appendChild(el("dt", null, x[0])); f.appendChild(el("dd", null, x[1])); }); a.body.appendChild(f); box.appendChild(a);
     if (me.people) { var p = panel("People"), any = false; ["engineer", "verifier"].forEach(function(r){ me.people[r].forEach(function(n){ any = true; p.body.appendChild(el("div.row", null, el("b", null, n), el("span", {style: "color:var(--muted)"}, r === "engineer" ? "Does the work" : "Checks the work"))); }); }); if (!any) p.body.appendChild(el("p.empty", null, "Nobody else has access yet.")); box.appendChild(p); }
     if (me.role === "operator") box.appendChild(passwordSetup());
-    var s = panel("How it is protected"), u = el("ul.list"); [["The terminal needs your key", "Each connection uses your key file or password, which is never saved. The access token alone opens no server."], ["Deployments run on GitHub", "Deployments and imports start there, with your own login."], ["Work and checks are separate", "The person who does a task can't approve it."], ["The history can't be edited", "Every step is added with its author, time and exact commit."], ["Your token is not saved", "Closing or reloading this page signs you out."]].forEach(function(x){ u.appendChild(el("li", null, el("b", null, x[0]), x[1])); }); s.body.appendChild(u); box.appendChild(s);
+    var ev = panel("Your devices"), dm = el("p.error", {role: "alert"}); ev.body.appendChild(el("div", {style: "padding:16px;display:grid;gap:12px"}, el("p", {style: "margin:0"}, "Lost a device, or used a shared computer? This signs you out everywhere, here too."), dm, el("div.tools", null, el("button", {type: "button", on: function(){ forget(true).then(function(r){ if (!r.ok) throw 0; signOut("You are signed out on every device."); }).catch(function(){ dm.textContent = "That didn't work. Try again."; }); }}, "Sign out everywhere")))); box.appendChild(ev);
+    var s = panel("How it is protected"), u = el("ul.list"); [["The terminal needs your key", "Each connection uses your key file or password, which is never saved. The access token alone opens no server."], ["Deployments run on GitHub", "Deployments and imports start there, with your own login."], ["Work and checks are separate", "The person who does a task can't approve it."], ["The history can't be edited", "Every step is added with its author, time and exact commit."], ["Your key is not saved", "Your browser keeps only a sign-in cookie that no script can read. Sign out removes it. Changing your key or password ends it on every device."]].forEach(function(x){ u.appendChild(el("li", null, el("b", null, x[0]), x[1])); }); s.body.appendChild(u); box.appendChild(s);
     box.appendChild(el("p.help", null, "To add people or change tokens, edit MATRIX_BRAIN_IDENTITIES in this Space's settings."));
   }
 
   function passwordSetup(){
     var p = panel("Sign in with email and password", passwords ? "On" : "Off"), area = el("div", {style: "padding:16px;display:grid;gap:12px"}); p.body.appendChild(area);
-    if (session) { area.appendChild(el("p", {style: "margin:0"}, "To change your email or password, sign in with your access key.")); return p; }
+    if (session) { area.appendChild(el("p", {style: "margin:0"}, passwords ? "To change your email or password, sign out and sign in with your access key." : "To set this up, sign out and sign in with your access key.")); return p; }
     var mail = el("input", {id: "pmail", type: "email", required: true, maxlength: 254, autocomplete: "username"}), one = el("input", {id: "pone", type: "password", required: true, minlength: 15, maxlength: 256, autocomplete: "new-password"}), two = el("input", {id: "ptwo", type: "password", required: true, maxlength: 256, autocomplete: "new-password"});
     var msg = el("p.error", {role: "alert"}), go = el("button.primary", {type: "submit"}, "Continue"), f = el("form", {style: "display:grid;gap:12px"}, el("p.help", {style: "margin:0"}, passwords ? "Enter a new password to replace the current one." : "Choose a password only for Matrix OS. Your access key keeps working too."),
       el("div", null, el("label", {"for": "pmail"}, "Email"), mail), el("div", null, el("label", {"for": "pone"}, "New password, at least 15 characters"), one), el("div", null, el("label", {"for": "ptwo"}, "Repeat the password"), two), msg, el("div.tools", null, go));
@@ -1377,8 +1379,30 @@ details[open]>summary.os-row .disclosure{transform:rotate(180deg)}
     $("create").reset(); $("view").textContent = detailBox.textContent = ""; $("app").hidden = true; $("gate").hidden = false; $("msg").textContent = text || "";
     if (text) $($("passwordFields").hidden ? "token" : "email").focus();
   }
+  async function enter(attempt){
+    var s = await api("/api/session");
+    if (attempt !== gen) return false;
+    $("auth").reset(); clearSecrets();
+    me = s; $("me").textContent = s.name; $("role").textContent = s.role.charAt(0).toUpperCase() + s.role.slice(1);
+    $("nav-terminal").hidden = !s.terminal; $("nav-settings").hidden = $("nav-connectors").hidden = $("nav-knowledge").hidden = $("nav-runs").hidden = s.role !== "operator"; $("sport").defaultValue = s.ssh_port || 22; $("porthelp").hidden = !s.ssh_port || s.ssh_port === 22; $("gate").hidden = true; $("app").hidden = false; route(); refresh(); watchAccess();
+    timer = setInterval(function(){ if (!document.hidden) refresh(); }, 60000);
+    reopening = 0;   // the guard below only stops a loop of failed attempts
+    return true;
+  }
+  // Open the page again without asking, when this browser is remembered. The cookie is exchanged
+  // for a login here; no script can read it.
+  var reopening = 0;
+  async function reopen(){
+    if (!secureLogin || me || Date.now() - reopening < 5000) return;
+    reopening = Date.now(); var attempt = gen; loginBusy(true); $("loginButton").firstChild.nodeValue = "Opening…";
+    try {
+      var r = await fetch("/api/device/open", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}", cache: "no-store", redirect: "error"}), d = r.ok ? await r.json() : {};
+      if (attempt !== gen) return;
+      if (d.session) { session = d.session; $("msg").textContent = ""; await enter(attempt); }
+    } catch (e) { if (attempt === gen && !e.stale) { session = ""; } } finally { if (attempt === gen) loginBusy(false); }
+  }
   $("auth").addEventListener("submit", async function(ev){
-    ev.preventDefault();
+    ev.preventDefault(); var keep = $("keep").checked;
     if ($("loginButton").disabled || me) return;
     var usePassword = !$("passwordFields").hidden;
     var request = usePassword ? {email: $("email").value.trim(), password: $("password").value} : null;
@@ -1395,18 +1419,19 @@ details[open]>summary.os-row .disclosure{transform:rotate(180deg)}
         if (typeof result.session !== "string" || !result.session) throw new Error("Unable to start a session.");
         session = result.session;
       } else token = key;
-      var s = await api("/api/session");
-      if (attempt !== gen) return;
-      $("auth").reset(); clearSecrets();
-      me = s; $("me").textContent = s.name; $("role").textContent = s.role.charAt(0).toUpperCase() + s.role.slice(1);
-      $("nav-terminal").hidden = !s.terminal; $("nav-settings").hidden = $("nav-connectors").hidden = $("nav-knowledge").hidden = $("nav-runs").hidden = s.role !== "operator"; $("sport").defaultValue = s.ssh_port || 22; $("porthelp").hidden = !s.ssh_port || s.ssh_port === 22; $("gate").hidden = true; $("app").hidden = false; route(); refresh(); watchAccess();
-      timer = setInterval(function(){ if (!document.hidden) refresh(); }, 60000);
+      if (!await enter(attempt)) return;
+      api("/api/device/remember", {keep: keep}).catch(function(){});
     } catch (e) {
       if (attempt === gen && !e.stale) signOut(e.message);
     } finally { if (attempt === gen) loginBusy(false); }
   });
-  $("out").addEventListener("click", function(){ signOut("You are signed out."); });
+  function forget(everywhere){
+    var h = everywhere ? authHeaders() : {}; h["Content-Type"] = "application/json";
+    return fetch("/api/device/forget", {method: "POST", headers: h, body: JSON.stringify({everywhere: everywhere}), keepalive: true, redirect: "error"});
+  }
+  $("out").addEventListener("click", function(){ forget(false).catch(function(){}); signOut("You are signed out."); });
   addEventListener("pagehide", function(){ signOut(""); $("auth").reset(); });
+  addEventListener("pageshow", function(e){ if (e.persisted) { reopening = 0; reopen(); } });
   document.addEventListener("visibilitychange", function(){
     if (!document.hidden && me && session) api("/api/session").catch(function(){});
   });
@@ -1435,6 +1460,7 @@ details[open]>summary.os-row .disclosure{transform:rotate(180deg)}
     $("passwordMode").disabled = true;
     $("msg").textContent = "Password sign-in requires HTTPS.";
   }
+  reopen();
 })();
 </script>
 </body>
