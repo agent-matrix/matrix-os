@@ -977,7 +977,7 @@ details[open]>summary.os-row .disclosure{transform:rotate(180deg)}
     clearTimeout(accTimer); if (!me || !me.terminal) return;
     var again = function(){ clearTimeout(accTimer); accTimer = setTimeout(watchAccess, 5000); };
     if (document.hidden) return again();
-    api("/api/access").then(function(d){ grants = d; drawAccess(); offerAccess(); again(); }, function(e){ if (!e.stale) again(); });
+    api("/api/access").then(function(d){ grants = d; linkState(); drawAccess(); offerAccess(); again(); }, function(e){ if (!e.stale) again(); });
   }
   function offerAccess(){
     var wait = grants.items.filter(function(i){ return i.status === "waiting"; })[0];
@@ -1196,8 +1196,17 @@ details[open]>summary.os-row .disclosure{transform:rotate(180deg)}
   }
   function steps(){ var o = el("ol", {style: "padding-left:20px;list-style:decimal;display:grid;gap:10px;margin-top:12px"}); Array.prototype.forEach.call(arguments, function(x){ var li = el("li"); (x.pop ? x : [x]).forEach(function(y){ li.appendChild(y.nodeType ? y : document.createTextNode(y)); }); o.appendChild(li); }); return o; }
   function copyBox(text){
-    var c = el("button", {type: "button", on: function(){ navigator.clipboard.writeText(text).then(function(){ c.textContent = "Copied"; setTimeout(function(){ c.textContent = "Copy"; }, 1500); }, function(){ c.textContent = "Select and copy"; }); }}, "Copy");
+    var c = el("button", {type: "button", on: function(){ navigator.clipboard.writeText(text).then(function(){ c.textContent = "Copied"; setTimeout(function(){ c.textContent = "Copy"; }, 1500); }, function(){ var k = c.closest(".code").querySelector("code"), z = getSelection(); z.selectAllChildren(k); c.textContent = document.execCommand("copy") ? "Copied" : "Press Ctrl+C"; }); }}, "Copy");
     return el("div.code", null, el("pre", null, el("code", null, text)), el("div.tools", null, c));
+  }
+  // Copies without showing the key. Where the browser refuses, the key appears in a box instead.
+  function copyKey(text, name){
+    var box = el("div", {style: "margin-top:8px"}), b = el("button.primary", {type: "button", on: function(){ navigator.clipboard.writeText(text).then(function(){ b.textContent = "Copied"; setTimeout(function(){ b.textContent = name; }, 2500); }, function(){ box.textContent = ""; box.appendChild(copyBox(text)); }); }}, name);
+    box.appendChild(b); return box;
+  }
+  function linkState(){
+    var n = $("linkstate"), at = grants && grants.connected && grants.connected["claude-code"]; if (!n) return;
+    n.textContent = ""; n.appendChild(tag(at ? ["ok", "Connected, last used " + ago(at)] : ["", "Waiting for Claude Code…"]));
   }
   function drawConn(d){
     connBox.textContent = ""; var o = d.ollabridge, a = panel("AI models"), b = panel("Assistants");
@@ -1205,7 +1214,7 @@ details[open]>summary.os-row .disclosure{transform:rotate(180deg)}
     a.body.appendChild(row("OllaBridge", o.configured ? "Answers your chat. " + o.detail + "." : "Add its key as a secret named OLLABRIDGE_API_KEY in the Space's settings.",
       o.configured ? tag([o.ok ? "ok" : "bad", o.ok ? "Connected" : "Problem"]) : d.settings_url ? link(d.settings_url, "Open settings", ".btn") : tag(["", "Not connected"])));
     a.body.appendChild(row("Matrix AI", o.configured ? "Answers when OllaBridge can't." : "Answers your chat.", tag(["ok", o.configured ? "Backup" : "Ready"])));
-    [["Claude Code", "Works on your projects, sees status and tasks, and can ask for your servers."], ["Claude app", "The same tools in Claude on the web or desktop."]].forEach(function(x){
+    [["Claude Code", "Works on your projects, sees status and tasks, and can ask for your servers."], ["Claude Code on the web", "Links a chat at claude.ai/code to this dashboard."], ["Claude app", "The same tools in Claude on the web or desktop."]].forEach(function(x){
       var area = el("div", {style: "grid-column:1/-1;min-width:0"}), r = row(x[0], x[1], el("button", {type: "button", "aria-label": "Connect " + x[0], on: function(){ if (area.firstChild) area.textContent = ""; else connectAssistant(area, d, x[0]); }}, "Connect"));
       r.appendChild(area); b.body.appendChild(r);
     });
@@ -1260,6 +1269,13 @@ details[open]>summary.os-row .disclosure{transform:rotate(180deg)}
         ["Install Claude Code, if you don't have it yet. Paste this, press Enter and wait until it finishes:", copyBox(d.install.windows), el("details", null, el("summary", null, "On a Mac or Linux"), copyBox(d.install.other))],
         "Close PowerShell and open it again. Otherwise it says that “claude” is not recognized.",
         ["Paste this and press Enter. You do this only once:", copyBox("claude mcp add --scope user --transport http matrix-os " + d.address + (d.private_space ? ' --header "Authorization: Bearer ' + k.hugging_face + '"' : "") + ' --header "X-Matrix-Token: ' + k.matrix + '"')], "Start Claude Code in any folder and ask: “What is the status of my Matrix systems?”"));
+      else if (name === "Claude Code on the web") {
+        area.appendChild(steps("In your Claude Code chat, write: “Connect to Matrix OS”. A secure form opens there.", ["Copy this key and paste it into that form. Don't paste it into the chat.", copyKey(k.matrix, "Copy key")],
+          ["When you have saved it, Claude Code connects and this changes by itself:", el("div", {id: "linkstate", role: "status", style: "margin-top:8px"})]));
+        area.appendChild(el("details", null, el("summary", null, "If the form asks for the details"), el("dl.facts", {style: "padding:12px 0"}, el("dt", null, "Host"), el("dd", null, d.address.replace(/^https?:\/\//, "").replace(/\/mcp$/, "")), el("dt", null, "Header"), el("dd", null, "X-Matrix-Token")),
+          d.private_space ? el("div", null, el("p.help", {style: "margin:0"}, "A chat that has never reached this dashboard also needs your Hugging Face token, in the header Authorization."), copyKey(k.hugging_face, "Copy Hugging Face token")) : null));
+        linkState(); return;
+      }
       else area.appendChild(steps(["In Claude, open Settings, then Connectors, and add a custom connector with this address:", copyBox(d.address)], ["For sign-in, choose API key and paste:", copyBox(k.hugging_face || "")], ["Add an extra header named X-Matrix-Token and paste:", copyBox(k.matrix)]));
       area.appendChild(el("p.help", null, "This contains your keys. Don't share it."));
     });

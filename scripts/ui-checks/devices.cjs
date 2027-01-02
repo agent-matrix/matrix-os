@@ -10,7 +10,7 @@ const login = async (p, keep) => { await p.fill("#token", "o".repeat(40)); if (k
   process.on("unhandledRejection", e => { console.log("CRASH", e.message.slice(0, 300)); process.exit(1); });
   const b = await chromium.launch();
   for (const [n, o] of [["desk", {viewport: {width: 1280, height: 860}}], ["phone", {viewport: {width: 360, height: 740}, colorScheme: "dark"}]]) {
-    const c = await b.newContext(o), p = await c.newPage(), errs = []; p.on("pageerror", e => errs.push(String(e)));
+    const c = await b.newContext({...o, permissions: ["clipboard-read", "clipboard-write"]}), p = await c.newPage(), errs = []; p.on("pageerror", e => errs.push(String(e)));
     await p.goto(U); await p.waitForSelector("#loginButton:not([disabled])"); await p.screenshot({path: `${D}/gate-${n}.png`});
     ck(n + " gate fits", await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     ck(n + " signs in", await login(p, true));
@@ -26,6 +26,10 @@ const login = async (p, keep) => { await p.fill("#token", "o".repeat(40)); if (k
     ck(n + " a wrong key shows nothing and keeps the login", !(await q.textContent("#view")).includes("claude mcp add") && await q.isVisible("#app"));
     await q.fill('[aria-label="Access key"]', "o".repeat(40)); await q.keyboard.press("Enter"); await q.waitForSelector("text=claude mcp add"); ck(n + " connector steps with the key in place", !(await q.content()).includes("o".repeat(40)));
     await q.click('[aria-label="Connect Claude app"]'); ck(n + " the key is not kept", await q.isVisible('[aria-label="Access key"]')); ck(n + " connectors fit", await q.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await q.screenshot({path: `${D}/conn-${n}.png`, fullPage: true});
+    await q.click('[aria-label="Connect Claude Code on the web"]'); const kf = q.locator('[aria-label="Access key"]').first(); await kf.fill("o".repeat(40)); await kf.press("Enter"); await q.waitForSelector("text=Copy key");
+    await q.screenshot({path: `${D}/web-${n}.png`, fullPage: true}); await q.click("text=Copy key"); ck(n + " copies only the key", await q.evaluate(() => navigator.clipboard.readText()) === "e".repeat(40));
+    await fetch(U + "/mcp", {method: "POST", headers: {"Content-Type": "application/json", "X-Matrix-Token": "e".repeat(40)}, body: '{"jsonrpc":"2.0","id":1,"method":"ping"}'});
+    await q.waitForSelector("#linkstate:has-text('Connected')", {timeout: 9000}); ck(n + " page shows the connection by itself", true); await q.screenshot({path: `${D}/web-on-${n}.png`, fullPage: true});
     await q.evaluate(() => location.hash = "access");
     await q.click("text=Sign out everywhere"); await q.waitForSelector("text=You are signed out on every device."); await q.reload(); await q.waitForSelector("#loginButton:not([disabled])"); ck(n + " sign out everywhere holds", await q.isHidden("#app"));
     ck(n + " signs in for this visit", await login(q, false)); ck(n + " ends with the browser", (await c.cookies())[0].expires === -1);

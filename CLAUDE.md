@@ -22,3 +22,7 @@
 - The `matrix-os` MCP server loads from `.mcp.json` when Claude Code starts in this repository; approve it once. `systems_status` and `run_tests` need no login. The task and knowledge tools need the tokens described in `docs/OPERATIONS.md`.
 - Use the `improve-matrix-os` skill for changes to the dashboard.
 - Never merge to `master` or change the Space's settings without the owner's explicit approval. A merge deploys: `.github/workflows/integration.yml` sends every tested push on `master` to the Space.
+
+## "Connect to Matrix OS" in a cloud session
+
+When the owner asks this, never take a key from the chat. Ask for it with the secure credential form: the host is the Space's `*.hf.space` address, the header is `X-Matrix-Token` and the value is the one **Connectors → Claude Code on the web** copies. A private Space also needs a Hugging Face read token in `Authorization`, saved the same way. Then call `POST /mcp` on that host (`initialize`, `tools/list`, `matrix_status`). The dashboard shows the connection by itself. This role cannot approve, merge or deploy.
