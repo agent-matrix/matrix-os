@@ -52,6 +52,10 @@ python scripts/repair_demo.py finish
 
 Between the two commands, approve or reject the exact patch on the **Runs** page. `finish` applies an approved patch to the private copy and checks it again. Nothing is pushed.
 
+## Show the result in the Hub and on the website
+
+On the same machine, [matrixhub-db](https://github.com/agent-matrix/matrixhub-db/blob/ultimate/docs/snapshot-reconciliation.md) can load an exported, accepted run into a local database. The Hub then reports `evidence.status: verified` for that exact release, and the docs chat shows it. This is a local review. Production shows no calibration.
+
 ## Limits
 
 - The plan is fixed, so this does not show model planning.
