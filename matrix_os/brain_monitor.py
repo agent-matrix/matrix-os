@@ -17,6 +17,7 @@ passwords, email addresses and long numbers.
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import os
 import re
@@ -200,6 +201,64 @@ def record(name, started, model="", failed=False, chat="", question="", answer="
     """Send one chat answer to Langfuse in the background, when it is set up."""
     if configured() and base_url():
         threading.Thread(target=_send, args=(name, started, time.time_ns(), model, failed, chat, question, answer), daemon=True).start()
+
+
+def run_body(record, started, ended):
+    """One pilot run as a trace of spans. Identifiers, states and timings only: never text."""
+    trace = str(record.get("trace_id") or record.get("run_id") or "")
+    trace_id = hashlib.sha256(trace.encode()).hexdigest()[:32]
+    root_id = hashlib.sha256(b"root:" + trace.encode()).hexdigest()[:16]
+    verdict = str(record.get("verdict") or "pending")
+    failed = verdict not in ("pass", "pending")
+
+    def attributes(values):
+        return [{"key": k, "value": {"stringValue": str(v)}} for k, v in values.items()]
+
+    meta = {f"langfuse.observation.metadata.{k}": record.get(k, "") for k in
+            ("run_id", "plan_id", "workflow_id", "job_id", "stage", "profile", "needs_reconciliation")}
+    root = {"traceId": trace_id, "spanId": root_id, "name": "matrix-os pilot run", "kind": 1,
+            "startTimeUnixNano": str(started), "endTimeUnixNano": str(ended),
+            "attributes": attributes({"langfuse.trace.name": "matrix-os pilot run",
+                                      "langfuse.session.id": record.get("run_id", ""),
+                                      "langfuse.observation.type": "span",
+                                      "langfuse.observation.output": verdict,
+                                      "langfuse.observation.level": "ERROR" if failed else "DEFAULT", **meta}),
+            "status": {"code": 2 if failed else 1}}
+    spans = [root]
+    for index, step in enumerate(record.get("steps") or []):
+        ok = step.get("ok") is not False
+        detail = {f"langfuse.observation.metadata.{k}": v for k, v in step.items()
+                  if k in ("status", "verdict", "job", "accepted", "error")}
+        spans.append({"traceId": trace_id, "parentSpanId": root_id, "name": str(step.get("name", "step")),
+                      "spanId": hashlib.sha256(f"{trace}:{index}".encode()).hexdigest()[:16], "kind": 1,
+                      "startTimeUnixNano": str(step.get("started", started)),
+                      "endTimeUnixNano": str(step.get("ended", ended)),
+                      "attributes": attributes({"langfuse.observation.type": "span",
+                                                "langfuse.observation.level": "DEFAULT" if ok else "ERROR",
+                                                **detail}),
+                      "status": {"code": 1 if ok else 2}})
+    service = [{"key": "service.name", "value": {"stringValue": "matrix-os"}}]
+    return {"resourceSpans": [{"resource": {"attributes": service},
+                               "scopeSpans": [{"scope": {"name": "matrix-os"}, "spans": spans}]}]}
+
+
+def _send_run(body):
+    try:
+        with _opener.open(Request(base_url() + "/api/public/otel/v1/traces", data=json.dumps(body).encode(),
+                                  headers={"Authorization": _auth(), "Content-Type": "application/json",
+                                           "x-langfuse-ingestion-version": "4"}), timeout=10) as resp:
+            resp.read(1000)
+    except (HTTPError, URLError, HTTPException, OSError, ValueError):
+        pass   # monitoring never gets in the way of a run
+
+
+def record_run(record, started, ended):
+    """Send one pilot run to Langfuse in the background, when it is set up."""
+    if configured() and base_url():
+        thread = threading.Thread(target=_send_run, args=(run_body(record, started, ended),), daemon=True)
+        thread.start()
+        return thread
+    return None
 
 
 def summarize(rows, truncated=False):
