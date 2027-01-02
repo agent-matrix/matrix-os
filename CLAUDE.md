@@ -27,7 +27,6 @@
 
 ## Releasing
 
-1. Work on `ultimate` and push there.
-2. Create the next version with `release.py` from [github-tools](https://github.com/ruslanmv/github-tools): `python3 -B release.py create --apply agent-matrix/matrix-os --name "Ruslan Magana Vsevolodovna" --email contact@ruslanmv.com`. It makes one clean commit on a `dev-v…` branch and prints the pull request link.
-3. Give the owner that link. The owner opens and merges the pull request.
-4. After the merge, check the `deploy` job, the live page and that the saved data is still there. Then run `release.py sync --apply agent-matrix/matrix-os` **before** the next commit on `ultimate`, or the next `create` stops.
+- Work on `ultimate` and push there. The owner merges a clean `dev-v…` version into `master`, and GitHub then tests and deploys it.
+- After a merge, check the `deploy` job, the live page and that the saved data is still there.
+- The owner's rules, the release tool and the open work are in the handbook of the private QA repository. Ask for access to it if this session doesn't have it.

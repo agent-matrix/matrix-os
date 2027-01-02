@@ -132,7 +132,7 @@ class AccessTest(unittest.TestCase):
 
     def test_the_page_shows_when_an_assistant_connected(self):
         self.assertEqual(self.call("/api/access", "owner")[1]["connected"], {})
-        self.tool("matrix_status")
+        self.tool("systems_status")
         self.assertEqual(list(self.call("/api/access", "owner")[1]["connected"]), ["claude-code"])
 
     def test_wrong_codes_close_the_request(self):

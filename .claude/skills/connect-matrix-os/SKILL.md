@@ -10,7 +10,7 @@ description: Connect this chat to the live Matrix OS dashboard and read its stat
 Call `POST https://<owner>-<space>.hf.space/mcp` with this body. The address is the Space named in `HF_SPACE` in `.github/workflows/integration.yml`, in lower case with `-` instead of `/`.
 
 ```json
-{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "matrix_status", "arguments": {}}}
+{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "systems_status", "arguments": {}}}
 ```
 
 - An answer with `result`: connected. Go on with the owner's question.
