@@ -24,8 +24,8 @@ const tool = async (name, args) => { const r = await fetch(U + "/mcp", {method: 
     await p.screenshot({path: `${D}/access-log-${n}.png`, fullPage: true});
     await p.click("text=Stop now"); await p.waitForSelector("text=No assistant has access now");
     ck(n + " stopped", (await tool("terminal_run", {access: ask.access, command: "id"})).includes("ended this access"));
-    await p.evaluate(() => location.hash = "access"); await p.fill("#pmail", "me@example.com"); await p.fill("#pone", "a long fixture password"); await p.fill("#ptwo", "a long fixture passwore"); await p.click("text=Continue"); await p.waitForSelector("text=The passwords are different");
-    await p.fill("#ptwo", "a long fixture password"); await p.click("text=Continue"); await p.waitForSelector("text=MATRIX_ADMIN_PASSWORD_HASH"); const shown = await p.textContent("#view");
+    await p.evaluate(() => location.hash = "access"); await p.click("text=Set up"); await p.fill("#pmail", "me@example.com"); await p.fill("#pone", "a long fixture password"); await p.fill("#ptwo", "a long fixture passwore"); await p.click("#sheet >> text=Continue"); await p.waitForSelector("text=The passwords are different");
+    await p.fill("#ptwo", "a long fixture password"); await p.click("#sheet >> text=Continue"); await p.waitForSelector("text=Save 1 of"); let shown = ""; for (let i = 0; i < 4 && !shown.includes("$argon2id$"); i++) { shown += await p.textContent("#sheetBody"); if (!shown.includes("$argon2id$")) await p.click("#sheet >> text=Next"); }
     ck(n + " password setup shows only the hash", shown.includes("$argon2id$") && !shown.includes("fixture password") && !shown.includes("MATRIX_ADMIN_IDENTITY"));
     ck(n + " access page fits", await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await p.screenshot({path: `${D}/setup-${n}.png`, fullPage: true});
     ck(n + " no script errors " + errs.join("; "), !errs.length); await p.close();

@@ -88,7 +88,10 @@ def test_key_and_password_reach_same_workspace(gateway):
     assert gateway("/v1/tasks", headers=KEY_AUTH)[1]["tasks"][0]["id"] == "sample"
     assert gateway("/api/task-activity", headers=auth)[1]["items"][0]["actor"] == "owner"
     assert gateway("/api/chat", headers=auth) == (200, {"chats": []})
-    assert gateway("/api/connectors/access", {}, auth)[0] == 403
+    assert gateway("/api/connectors/access", {}, auth)[0] == 428
+    assert gateway("/api/confirm", {"secret": "not the password"}, auth)[0] == 403
+    assert gateway("/api/confirm", {"secret": PASSWORD}, auth)[0] == 200
+    assert gateway("/api/connectors/access", {}, auth)[0] == 200
     assert gateway("/api/connectors/access", {}, KEY_AUTH)[0] == 200
     assert gateway("/mcp", {}, auth)[0] == 403
     assert gateway("/api/run", {}, auth)[0] == 404

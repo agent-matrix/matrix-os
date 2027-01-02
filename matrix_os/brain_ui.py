@@ -171,7 +171,19 @@ body.drawer-open{overflow:hidden}
 .talk form{border-top:1px solid var(--line);padding:12px;display:grid;gap:8px}.talk .send{display:flex;gap:8px;align-items:flex-end}.talk textarea{min-height:46px;height:46px;max-height:180px;resize:none}
 .talk .send button{min-height:46px}
 details>summary{cursor:pointer}dialog{border:1px solid var(--line);border-radius:14px;padding:0;background:var(--panel);color:var(--ink);width:min(560px,calc(100vw - 32px))}dialog::backdrop{background:rgba(5,12,9,.5)}
-dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}.end{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+dialog form{padding:24px;display:grid;gap:16px}.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+#sheet{width:min(600px,calc(100vw - 32px));max-height:calc(100dvh - 32px)}#sheet .top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:22px 24px 0}#sheet .top p{color:var(--muted);grid-column:1/-1}
+#sheet .top button{min-height:36px;width:36px;padding:0;margin:-6px -8px 0 0;font-size:20px}#sheetBody{padding:20px 24px 24px;display:grid;gap:18px}#sheetBody form{padding:0}
+.wizbar{display:flex;gap:6px}.wizbar i{flex:1;height:4px;border-radius:4px;background:var(--off-bg)}.wizbar i.on{background:var(--brand)}
+.pick{display:flex;gap:12px;align-items:flex-start;padding:14px;border:1px solid var(--line);border-radius:10px;cursor:pointer;margin:0;font-weight:400}.pick b{display:block;font-weight:580}.pick small{display:block;color:var(--muted);font-size:13.5px}
+.pick:hover{background:var(--hover)}.pick:has(:checked){border-color:var(--brand);background:var(--ok-bg)}.pick input{width:18px;height:18px;min-height:0;flex:none;margin:3px 0 0;accent-color:var(--brand)}
+.sw{display:flex;justify-content:space-between;align-items:center;gap:16px;margin:0;padding:12px 0;border-top:1px solid var(--line);font-weight:400;cursor:pointer}.sw:first-child{border-top:0}.sw b{display:block;font-weight:580}.sw small{display:block;color:var(--muted);font-size:13.5px}
+.sw input{appearance:none;flex:none;width:44px;height:26px;min-height:0;padding:0;border:1px solid var(--line);border-radius:26px;background:var(--off-bg);cursor:pointer;position:relative;transition:background .15s}
+.sw input::before{content:"";position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:var(--muted);transition:transform .15s}.sw input:checked{background:var(--brand);border-color:var(--brand)}.sw input:checked::before{transform:translateX(18px);background:var(--on-brand)}.sw input:disabled{opacity:.5}
+.idc{display:flex;gap:12px;align-items:center}.idc i{flex:none;width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:var(--ok-bg);color:var(--ok);font-style:normal;font-weight:650;text-transform:uppercase}
+.row.duo{grid-template-columns:minmax(0,1fr) auto}
+.can{width:100%;border-collapse:collapse;font-size:14px}.can th,.can td{padding:10px 8px;border-top:1px solid var(--line);text-align:center}.can th:first-child,.can td:first-child{text-align:left;padding-left:0}.can thead th{border:0;color:var(--muted);font-weight:550}
+@media(prefers-reduced-motion:reduce){.sw input,.sw input::before{transition:none}}.end{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
 @media(max-width:900px){.chat{grid-template-columns:minmax(0,1fr);height:auto}.chat .past{max-height:180px}.talk{height:max(420px,calc(100vh - 240px))}.msg .code.one{display:block}.msg .code.one .tools{border-top:1px solid var(--line)}}
 /* Operator overview */
 .banner.hero{position:relative;isolation:isolate;overflow:hidden;border-radius:0;min-height:162px;color:#eafaf2;padding:26px 28px;background:linear-gradient(108deg,#11251e,#0c211b 55%,#0b211c)}
@@ -350,6 +362,16 @@ details[open]>summary.os-row .disclosure{transform:rotate(180deg)}
   <div class="end"><button type="button" class="quiet" data-close>Cancel</button><button type="submit" class="primary" id="cgo">Connect</button></div>
 </form></dialog>
 
+<dialog id="sheet" aria-labelledby="sheetTitle"><div class="top"><h2 id="sheetTitle" tabindex="-1"></h2><button type="button" class="quiet" id="sheetClose" aria-label="Close">×</button><p id="sheetSub"></p></div><div id="sheetBody"></div></dialog>
+
+<dialog id="confirm" aria-labelledby="confirmTitle"><form id="confirmform" autocomplete="off">
+  <h2 id="confirmTitle">Confirm it's you</h2>
+  <p style="margin:0">This is a sensitive step. You won't be asked again for 10 minutes.</p>
+  <div><label for="secret" id="secretLabel"></label><input id="secret" type="password" required autocomplete="current-password" spellcheck="false" autocapitalize="none"></div>
+  <p class="error" id="confirmMsg" role="alert"></p>
+  <div class="end"><button type="button" class="quiet" id="confirmNo">Cancel</button><button type="submit" class="primary" id="confirmGo">Confirm</button></div>
+</form></dialog>
+
 <dialog id="grant" aria-labelledby="gtitle"><form id="grantform" autocomplete="off">
   <h2 id="gtitle">Terminal access</h2>
   <p id="gwho" style="margin:0"></p>
@@ -431,6 +453,7 @@ details[open]>summary.os-row .disclosure{transform:rotate(180deg)}
         if (login && !r.ok) throw new Error(r.status === 429 ? "Too many attempts. Try again later." :
           r.status === 503 ? "Password sign-in is unavailable. Use your access key." : "Email or password not accepted.");
         if (r.status === 401) { unauthorized(); throw {stale: true}; }
+        if (r.status === 428) throw {status: 428, message: "Confirm it's you first."};
         if (!r.ok) throw new Error(d.message ? d.message : r.status === 503 ? "The task record can't be reached right now. Try again in a minute." : r.status === 403 ? "Your role can't do this." : r.status === 409 ? "The task has changed. Refresh and try again." : "The request failed (" + r.status + ").");
         return d;
       });
@@ -531,7 +554,7 @@ details[open]>summary.os-row .disclosure{transform:rotate(180deg)}
   var SUBS = {decisions: "Review evidence, repairs and blocked checks for your tasks.",
     agents: "Engineers and verifiers assigned to your tasks. Assignments do not indicate who is online.",
     repositories: "Grouped by the target recorded on each task. GitHub status is not checked here.",
-    systems: "Every part of Matrix, checked live.", tasks: "Work for the engineers, checked by someone else.", terminal: "Work on your servers, or safely in the sandbox.", knowledge: "The documents the chat can look things up in.", runs: "Approve one governed check, then accept or reject its evidence.", connectors: "What answers the chat, and which assistants can work with Matrix OS.", activity: "What Matrix AI did in the last 24 hours.", access: "Who you are and what this dashboard can do.", settings: "Every service Matrix uses, and where to manage it."};
+    systems: "Every part of Matrix, checked live.", tasks: "Work for the engineers, checked by someone else.", terminal: "Work on your servers, or safely in the sandbox.", knowledge: "The documents the chat can look things up in.", runs: "Approve one governed check, then accept or reject its evidence.", connectors: "What answers the chat, and which assistants can work with Matrix OS.", activity: "What Matrix AI did in the last 24 hours.", access: "Who can use Matrix OS, and what each of them may do.", settings: "Every service Matrix uses, and where to manage it."};
   function wait(key){ return el("p.empty", null, fail[key] || "Loading…"); }
   function items(key){ return data[key] && !fail[key] ? data[key].items : null; }
   function serviceRow(s){ return el("div.row", null, el("div", null, el("b", null, s.name), el("small", null, s.about)), el("div.num", null, s.ms == null ? "" : dur(s.ms)), tag(s.state === "unknown" ? ["", s.detail] : STATE[s.state] || STATE.unknown)); }
@@ -896,49 +919,130 @@ details[open]>summary.os-row .disclosure{transform:rotate(180deg)}
     cols.appendChild(a); cols.appendChild(m); box.appendChild(cols);
     var lf = link(d.langfuse_url, "Open Langfuse", ".btn"); if (lf) box.appendChild(el("div", null, lf));
   }
-  function access(box){
-    var CAN = {operator: "Create and cancel tasks, and see everything.", engineer: "Record finished work on the tasks assigned to you.", verifier: "Record check results on the tasks assigned to you."};
-    var a = panel("You"), f = el("dl.facts", {style: "padding:18px"}); [["Name", me.name], ["Role", me.role], ["You can", CAN[me.role]]].forEach(function(x){ f.appendChild(el("dt", null, x[0])); f.appendChild(el("dd", null, x[1])); }); a.body.appendChild(f); box.appendChild(a);
-    if (me.people) { var p = panel("People"), any = false; ["engineer", "verifier"].forEach(function(r){ me.people[r].forEach(function(n){ any = true; p.body.appendChild(el("div.row", null, el("b", null, n), el("span", {style: "color:var(--muted)"}, r === "engineer" ? "Does the work" : "Checks the work"))); }); }); if (!any) p.body.appendChild(el("p.empty", null, "Nobody else has access yet.")); box.appendChild(p); }
-    if (me.role === "operator") box.appendChild(passwordSetup());
-    var ev = panel("Your devices"), dm = el("p.error", {role: "alert"}); ev.body.appendChild(el("div", {style: "padding:16px;display:grid;gap:12px"}, el("p", {style: "margin:0"}, "Lost a device, or used a shared computer? This signs you out everywhere, here too."), dm, el("div.tools", null, el("button", {type: "button", on: function(){ forget(true).then(function(r){ if (!r.ok) throw 0; signOut("You are signed out on every device."); }).catch(function(){ dm.textContent = "That didn't work. Try again."; }); }}, "Sign out everywhere")))); box.appendChild(ev);
-    var s = panel("How it is protected"), u = el("ul.list"); [["The terminal needs your key", "Each connection uses your key file or password, which is never saved. The access token alone opens no server."], ["Deployments run on GitHub", "Deployments and imports start there, with your own login."], ["Work and checks are separate", "The person who does a task can't approve it."], ["The history can't be edited", "Every step is added with its author, time and exact commit."], ["Your key is not saved", "Your browser keeps only a sign-in cookie that no script can read. Sign out removes it. Changing your key or password ends it on every device."]].forEach(function(x){ u.appendChild(el("li", null, el("b", null, x[0]), x[1])); }); s.body.appendChild(u); box.appendChild(s);
-    box.appendChild(el("p.help", null, "To add people or change tokens, edit MATRIX_BRAIN_IDENTITIES in this Space's settings."));
+  // One window for every guided task. It is emptied when it closes, because it can hold a key.
+  var sheetTimer = 0, sheetDone = null;
+  function sheet(title, sub, done){
+    clearInterval(sheetTimer); if (done !== undefined) sheetDone = done;
+    $("sheetTitle").textContent = title; $("sheetSub").textContent = sub || ""; $("sheetSub").hidden = !sub; var b = $("sheetBody"); b.textContent = "";
+    if (!$("sheet").open) $("sheet").showModal(); $("sheetTitle").focus({preventScroll: true}); $("sheet").scrollTop = 0; return b;
   }
+  $("sheetClose").addEventListener("click", function(){ $("sheet").close(); });
+  $("sheet").addEventListener("close", function(){ clearInterval(sheetTimer); $("sheetBody").textContent = ""; var f = sheetDone; sheetDone = null; if (f && me) f(); });
 
-  // Some things need the access key itself, not only a login. It is asked for in place, used for one request and not kept.
-  var proof = "";
-  function withKey(path, body){
-    if (!session) return api(path, body);
-    var g = gen;
-    return fetch(path, {method: "POST", headers: {"Content-Type": "application/json", "X-Matrix-Token": proof}, body: JSON.stringify(body), cache: "no-store", signal: ctl.signal, redirect: "error"}).then(function(x){
-      return x.json().catch(function(){ return {}; }).then(function(d){ if (g !== gen) throw {stale: true}; if (!x.ok) throw new Error(x.status === 401 ? "That access key was not accepted." : d.message || "The request failed (" + x.status + ")."); return d; });
-    }, function(e){ throw g !== gen || e.name === "AbortError" ? {stale: true} : new Error("No connection to Matrix OS."); });
+  // Showing a key or changing who has access needs the password or key again, once in ten minutes.
+  var confirming = null;
+  function guarded(path, body){
+    return api(path, body).catch(function(e){ if (e.status !== 428) throw e;
+      return new Promise(function(yes, no){ confirming = [yes, no]; $("secretLabel").textContent = passwords ? "Password or access key" : "Access key"; $("confirmMsg").textContent = ""; $("confirmGo").disabled = false; $("confirm").showModal(); $("secret").focus(); }).then(function(){ return api(path, body); });
+    });
   }
-  function askKey(why, next){
-    var f = el("input", {type: "password", required: true, autocomplete: "off", spellcheck: "false", autocapitalize: "none", "aria-label": "Access key", placeholder: "Paste your access key"}), m = el("p.error", {role: "alert"}), go = el("button.primary", {type: "submit"}, "Continue");
-    var form = el("form", {style: "display:grid;gap:12px;padding:8px 0"}, el("p.help", {style: "margin:0"}, why), f, m, el("div.tools", null, go));
-    form.addEventListener("submit", function(e){ e.preventDefault(); proof = f.value.trim(); f.value = ""; go.disabled = true; m.textContent = "";
-      var after = function(err){ proof = ""; if (err && !err.stale) { go.disabled = false; m.textContent = err.message; f.focus(); } }; next().then(function(){ after(); }, after); });
-    setTimeout(function(){ f.focus(); }, 0); return form;
+  $("confirmNo").addEventListener("click", function(){ $("confirm").close(); });
+  $("confirm").addEventListener("close", function(){ $("secret").value = ""; var c = confirming; confirming = null; if (c) c[1]({message: ""}); });
+  $("confirmform").addEventListener("submit", function(ev){
+    ev.preventDefault(); var v = $("secret").value; $("secret").value = ""; $("confirmGo").disabled = true; $("confirmMsg").textContent = "";
+    api("/api/confirm", {secret: v}).then(function(){ var c = confirming; confirming = null; $("confirm").close(); if (c) c[0](); },
+      function(e){ if (e.stale) return; $("confirmGo").disabled = false; $("confirmMsg").textContent = /429/.test(e.message) ? "Too many attempts. Wait a minute." : /role/.test(e.message) ? "That is not right. Try again." : e.message; $("secret").focus(); });
+  });
+
+  // access: who may do what
+  var accessBox = el("div.stack"), JOB = {engineer: ["Engineer", "Does the work on tasks and records it."], verifier: ["Verifier", "Checks finished work and records the result."]},
+    MAY = {knowledge: ["Search your documents", "Finds passages in the Knowledge engine."], servers: ["Ask for your servers", "You still approve every request, for a limited time."]};
+  function access(box){
+    box.appendChild(accessBox);
+    if (me.role !== "operator") { accessBox.textContent = ""; var a = panel("You"), f = el("dl.facts", {style: "padding:18px"}); [["Name", me.name], ["Role", JOB[me.role][0]], ["You can", JOB[me.role][1]]].forEach(function(x){ f.appendChild(el("dt", null, x[0])); f.appendChild(el("dd", null, x[1])); }); a.body.appendChild(f); accessBox.appendChild(a); accessBox.appendChild(devicesPanel()); return; }
+    if (!accessBox.firstChild) accessBox.appendChild(el("p.empty", null, "Checking…"));
+    loadPeople();
+  }
+  function loadPeople(){
+    return api("/api/people").then(drawAccessPage, function(e){ if (!e.stale) { accessBox.textContent = ""; accessBox.appendChild(el("div.panel", null, el("p.empty", null, e.message))); } });
+  }
+  function who(name, about){ return el("div.idc", null, el("i", {"aria-hidden": "true"}, name.charAt(0)), el("div", null, el("b", null, name), el("small", null, about))); }
+  function usedText(p){ return p.last_used ? "Last used " + ago(p.last_used) : "Not used yet"; }
+  function drawAccessPage(d){
+    accessBox.textContent = "";
+    var p = panel("People and assistants"); p.firstChild.appendChild(el("button.primary", {type: "button", on: addPerson}, "Add"));
+    p.body.appendChild(el("div.row.duo", null, who(me.name, "You. Full control of Matrix OS."), tag(["ok", "Owner"])));
+    d.people.forEach(function(x){
+      var can = Object.keys(x.permissions).filter(function(k){ return x.permissions[k]; }).map(function(k){ return MAY[k][0].toLowerCase(); });
+      p.body.appendChild(el("div.row", null, who(x.name, JOB[x.role][0] + (can.length ? ". Can " + can.join(" and ") : "") + ". " + usedText(x) + "."), tag(x.status === "active" ? ["ok", "On"] : ["warn", "Off"]), el("button", {type: "button", "aria-label": "Manage " + x.name, on: function(){ managePerson(x); }}, "Manage")));
+    });
+    accessBox.appendChild(p);
+    var s = panel("Your sign-in"); s.body.appendChild(el("div.row", null, el("div", null, el("b", null, "Email and password"), el("small", null, passwords ? "On. Your access key keeps working too." : "Off. You sign in with your access key.")), el("span"), el("button", {type: "button", on: passwordSetup}, passwords ? "Change" : "Set up")));
+    accessBox.appendChild(s); accessBox.appendChild(devicesPanel());
+    var w = panel("Good to know"), t = el("table.can", null, el("thead", null, el("tr", null, el("th", null, ""), el("th", null, "You"), el("th", null, "Engineer"), el("th", null, "Verifier")))), tb = el("tbody");
+    [["Create and cancel tasks", 1, 0, 0], ["Record finished work", 0, 1, 0], ["Check finished work", 0, 0, 1], ["See the live status of the systems", 1, 1, 1], ["Search your documents", 1, 2, 2], ["Run commands on a server", 1, 3, 0], ["Manage people, keys and connectors", 1, 0, 0]].forEach(function(x){
+      tb.appendChild(el("tr", null, el("td", null, x[0]), el("td", null, ["–", "Yes"][x[1]]), el("td", null, ["–", "Yes", "If you allow it", "With your approval"][x[2]]), el("td", null, ["–", "Yes", "If you allow it"][x[3]]))); });
+    t.appendChild(tb);
+    var more = el("details", {style: "padding:14px 18px"}, el("summary", null, "What each role can do"), el("div", {style: "overflow-x:auto;margin-top:8px"}, t)), log = el("details", {style: "padding:14px 18px;border-top:1px solid var(--line)"}, el("summary", null, "Recent changes"));
+    if (!d.log.length) log.appendChild(el("p.help", null, "No changes yet."));
+    d.log.forEach(function(x){ log.appendChild(el("p", {style: "margin-top:10px"}, el("b", null, x.name), " " + x.change, el("small", {style: "display:block;color:var(--muted)"}, ago(x.created_at) + " by " + x.operator))); });
+    w.body.appendChild(more); w.body.appendChild(log); accessBox.appendChild(w);
+  }
+  function devicesPanel(){
+    var p = panel("Your devices"), m = el("p.error", {role: "alert", style: "padding:0 18px 14px"}), sure = false;
+    var b = el("button", {type: "button", on: function(){ if (!sure) { sure = true; b.textContent = "Press again to sign out"; setTimeout(function(){ sure = false; b.textContent = "Sign out everywhere"; }, 4000); return; }
+      forget(true).then(function(r){ if (!r.ok) throw 0; signOut("You are signed out on every device."); }).catch(function(){ m.textContent = "That didn't work. Try again."; }); }}, "Sign out everywhere");
+    p.body.appendChild(el("div.row", null, el("div", null, el("b", null, "Lost a device?"), el("small", null, "This signs you out on all of them, here too.")), el("span"), b)); p.body.appendChild(m); return p;
+  }
+  function toggle(name, about, on){ var i = el("input", {type: "checkbox", role: "switch"}); i.checked = on; var l = el("label.sw", null, el("span", null, el("b", null, name), el("small", null, about)), i); l.input = i; return l; }
+  function rights(role, now){
+    var box = el("div"), got = {}; (role === "engineer" ? ["knowledge", "servers"] : ["knowledge"]).forEach(function(k){ var t = toggle(MAY[k][0], MAY[k][1], now ? now[k] : k === "knowledge"); got[k] = t.input; box.appendChild(t); });
+    box.read = function(){ var o = {}; Object.keys(got).forEach(function(k){ o[k] = got[k].checked; }); return o; }; return box;
+  }
+  function failed(msg, buttons){ return function(e){ if (e.stale) return; buttons.forEach(function(b){ b.disabled = false; }); msg.textContent = e.message; }; }
+  function showKey(d, renewed){
+    var b = sheet(renewed ? "New key for " + d.name : d.name + " is added", "Copy the key now. It is shown only this once.");
+    b.appendChild(copyKey(d.key, "Copy key"));
+    b.appendChild(steps("Give the key to " + d.name + " in a safe way, for example with a password manager.", "To open this dashboard, choose Access key and paste it. An assistant sends it in the header X-Matrix-Token.", "This dashboard is private, so they also need access to it on Hugging Face."));
+    b.appendChild(el("div.end", null, el("button.primary", {type: "button", on: function(){ $("sheet").close(); }}, "Done")));
+  }
+  function addPerson(){
+    var b = sheet("Add a person or assistant", "", loadPeople), name = el("input", {id: "pname", required: true, maxlength: 32, pattern: "[a-z0-9][a-z0-9\\-]{1,31}", placeholder: "for example anna or codex", autocomplete: "off", autocapitalize: "none", spellcheck: "false"}), picks = el("div", {role: "radiogroup", "aria-label": "Role", style: "display:grid;gap:10px"}), may = el("div"), role = "engineer", set;
+    var fill = function(){ may.textContent = ""; set = rights(role); may.appendChild(set); };
+    Object.keys(JOB).forEach(function(k){ var i = el("input", {type: "radio", name: "job", value: k}); i.checked = k === role; i.addEventListener("change", function(){ role = k; fill(); }); picks.appendChild(el("label.pick", null, i, el("span", null, el("b", null, JOB[k][0]), el("small", null, JOB[k][1])))); });
+    fill(); var m = el("p.error", {role: "alert"}), go = el("button.primary", {type: "submit"}, "Add and create key");
+    var f = el("form", null, el("div", null, el("label", {"for": "pname"}, "Name"), name, el("p.help", null, "Small letters, digits and hyphens. It appears in the history.")), picks, may, m, el("div.end", null, el("button.quiet", {type: "button", on: function(){ $("sheet").close(); }}, "Cancel"), go));
+    f.addEventListener("submit", function(e){ e.preventDefault(); go.disabled = true; m.textContent = ""; guarded("/api/people", {name: name.value.trim(), role: role, permissions: set.read()}).then(function(d){ showKey(d); }, failed(m, [go])); });
+    b.appendChild(f); name.focus();
+  }
+  function managePerson(x, done){
+    var b = sheet(x.name, JOB[x.role][0] + ". " + usedText(x) + ".", done || loadPeople), at = "/api/people/" + encodeURIComponent(x.name) + "/";
+    var on = toggle("Access", "Turn it off to block " + x.name + " at once. Nothing is deleted.", x.status === "active"), set = rights(x.role, x.permissions), m = el("p.error", {role: "alert"}), go = el("button.primary", {type: "submit"}, "Save");
+    var f = el("form", null, el("div", null, on, set), m, el("div.end", null, el("button.quiet", {type: "button", on: function(){ $("sheet").close(); }}, "Cancel"), go));
+    f.addEventListener("submit", function(e){ e.preventDefault(); go.disabled = true; m.textContent = ""; guarded(at + "update", {active: on.input.checked, permissions: set.read()}).then(function(){ $("sheet").close(); }, failed(m, [go])); });
+    b.appendChild(f);
+    if (x.from_settings) { b.appendChild(el("p.help", {style: "margin:0"}, "This key is kept in the Space's settings, in MATRIX_BRAIN_IDENTITIES. Change or delete it there.")); return; }
+    var act = function(word, sure, path, then, cls){ var armed = false, n = el(cls, {type: "button", on: function(){ if (!armed) { armed = true; n.textContent = sure; setTimeout(function(){ armed = false; n.textContent = word; }, 5000); return; } n.disabled = true; m.textContent = ""; guarded(at + path, {}).then(then, failed(m, [n])); }}, word); return n; };
+    b.appendChild(el("div.tools", null, act("Create a new key", "The old key stops working. Press again", "key", function(d){ showKey(d, true); }, "button"), act("Remove", "Remove for good? Press again", "remove", function(){ $("sheet").close(); }, "button.danger")));
   }
   function passwordSetup(){
-    var p = panel("Sign in with email and password", passwords ? "On" : "Off"), area = el("div", {style: "padding:16px;display:grid;gap:12px"}); p.body.appendChild(area);
-    var keyBox = session ? el("input", {id: "pkey", type: "password", required: true, autocomplete: "off"}) : null;
+    var b = sheet(passwords ? "Change your email or password" : "Sign in with email and password", "Choose a password only for Matrix OS. Your access key keeps working too.", null);
     var mail = el("input", {id: "pmail", type: "email", required: true, maxlength: 254, autocomplete: "username"}), one = el("input", {id: "pone", type: "password", required: true, minlength: 15, maxlength: 256, autocomplete: "new-password"}), two = el("input", {id: "ptwo", type: "password", required: true, maxlength: 256, autocomplete: "new-password"});
-    var msg = el("p.error", {role: "alert"}), go = el("button.primary", {type: "submit"}, "Continue"), f = el("form", {style: "display:grid;gap:12px"}, el("p.help", {style: "margin:0"}, passwords ? "Enter a new password to replace the current one." : "Choose a password only for Matrix OS. Your access key keeps working too."),
-      el("div", null, el("label", {"for": "pmail"}, "Email"), mail), el("div", null, el("label", {"for": "pone"}, "New password, at least 15 characters"), one), el("div", null, el("label", {"for": "ptwo"}, "Repeat the password"), two), keyBox ? el("div", null, el("label", {"for": "pkey"}, "Your access key, to confirm it's you"), keyBox) : null, msg, el("div.tools", null, go));
+    var msg = el("p.error", {role: "alert"}), go = el("button.primary", {type: "submit"}, "Continue"), f = el("form", null,
+      el("div", null, el("label", {"for": "pmail"}, "Email"), mail), el("div", null, el("label", {"for": "pone"}, "New password, at least 15 characters"), one), el("div", null, el("label", {"for": "ptwo"}, "Repeat the password"), two), msg, el("div.end", null, go));
     f.addEventListener("submit", function(e){
       e.preventDefault(); if (one.value !== two.value) { msg.textContent = "The passwords are different."; return; }
       go.disabled = true; msg.textContent = "";
-      proof = keyBox ? keyBox.value.trim() : "";
-      withKey("/api/password-setup", {email: mail.value, password: one.value}).then(function(d){
-        proof = ""; f.reset(); area.textContent = ""; var parts = [d.settings_url ? [link(d.settings_url, "Open this Space's settings"), " and find Variables and secrets. Add each of these as a secret, not a variable. If one exists already, replace it."] : ["Add each of these to this installation's environment."]];
-        Object.keys(d.settings).forEach(function(k){ parts.push(["Name:", copyBox(k), "Value:", copyBox(d.settings[k])]); });
-        parts.push("When the Space has restarted, sign in here with your email and password."); area.appendChild(steps.apply(null, parts)); area.appendChild(el("p.help", null, "Your password is not in these values and was not saved."));
-      }, function(x){ proof = ""; if (x.stale) return; go.disabled = false; msg.textContent = x.message; });
+      guarded("/api/password-setup", {email: mail.value, password: one.value}).then(function(d){
+        f.reset(); var names = Object.keys(d.settings), pages = [];
+        names.forEach(function(k, i){ pages.push({title: "Save " + (i + 1) + " of " + names.length, draw: function(x){ x.appendChild(steps(d.settings_url ? [link(d.settings_url, "Open this Space's settings"), " and find Variables and secrets."] : "Open this installation's environment.", "Add a secret, not a variable. If it exists already, replace it.", ["Name:", copyBox(k)], ["Value:", copyBox(d.settings[k])])); }}); });
+        pages.push({title: "Sign in", draw: function(x){ x.appendChild(el("p", null, "The Space restarts by itself after you save. Then sign in here with your email and password.")); x.appendChild(el("p.help", null, "Your password is not in these values and was not saved.")); }});
+        wizard("Email and password", pages, null);
+      }, failed(msg, [go]));
     });
-    area.appendChild(f); return p;
+    b.appendChild(f);
+  }
+
+  // A guided task: one step at a time, with a bar that shows how far it is.
+  function wizard(title, pages, done){
+    var at = 0;
+    (function show(){
+      var page = pages[at], b = sheet(title, "Step " + (at + 1) + " of " + pages.length + ": " + page.title, done), bar = el("div.wizbar", {"aria-hidden": "true"});
+      pages.forEach(function(_p, i){ bar.appendChild(el(i <= at ? "i.on" : "i")); }); b.appendChild(bar);
+      var inner = el("div", {style: "display:grid;gap:14px"}), last = at === pages.length - 1; b.appendChild(inner);
+      var next = el("button.primary", {type: "button", on: function(){ if (last) $("sheet").close(); else { at++; show(); } }}, last ? "Done" : page.next || "Next");
+      page.draw(inner, next); b.appendChild(el("div.end", null, at ? el("button.quiet", {type: "button", on: function(){ at--; show(); }}, "Back") : null, next));
+    })();
   }
 
   // Third-party files are loaded from this server when first needed.
@@ -977,7 +1081,7 @@ details[open]>summary.os-row .disclosure{transform:rotate(180deg)}
     clearTimeout(accTimer); if (!me || !me.terminal) return;
     var again = function(){ clearTimeout(accTimer); accTimer = setTimeout(watchAccess, 5000); };
     if (document.hidden) return again();
-    api("/api/access").then(function(d){ grants = d; linkState(); drawAccess(); offerAccess(); again(); }, function(e){ if (!e.stale) again(); });
+    api("/api/access").then(function(d){ grants = d; drawAccess(); offerAccess(); again(); }, function(e){ if (!e.stale) again(); });
   }
   function offerAccess(){
     var wait = grants.items.filter(function(i){ return i.status === "waiting"; })[0];
@@ -1192,7 +1296,10 @@ details[open]>summary.os-row .disclosure{transform:rotate(180deg)}
   function connectors(box){
     box.appendChild(connBox); if (!connBox.firstChild) connBox.appendChild(el("p.empty", null, "Checking…"));
     if (me.role !== "operator") { connBox.textContent = ""; connBox.appendChild(el("div.panel", null, el("p.empty", null, "Only the operator can manage connectors."))); return; }
-    api("/api/connectors").then(drawConn, function(e){ if (!e.stale) { connBox.textContent = ""; connBox.appendChild(el("div.panel", null, el("p.empty", null, e.message))); } });
+    loadConn();
+  }
+  function loadConn(){
+    return api("/api/connectors").then(drawConn, function(e){ if (!e.stale) { connBox.textContent = ""; connBox.appendChild(el("div.panel", null, el("p.empty", null, e.message))); } });
   }
   function steps(){ var o = el("ol", {style: "padding-left:20px;list-style:decimal;display:grid;gap:10px;margin-top:12px"}); Array.prototype.forEach.call(arguments, function(x){ var li = el("li"); (x.pop ? x : [x]).forEach(function(y){ li.appendChild(y.nodeType ? y : document.createTextNode(y)); }); o.appendChild(li); }); return o; }
   function copyBox(text){
@@ -1204,22 +1311,57 @@ details[open]>summary.os-row .disclosure{transform:rotate(180deg)}
     var box = el("div", {style: "margin-top:8px"}), b = el("button.primary", {type: "button", on: function(){ navigator.clipboard.writeText(text).then(function(){ b.textContent = "Copied"; setTimeout(function(){ b.textContent = name; }, 2500); }, function(){ box.textContent = ""; box.appendChild(copyBox(text)); }); }}, name);
     box.appendChild(b); return box;
   }
-  function linkState(){
-    var n = $("linkstate"), at = grants && grants.connected && grants.connected["claude-code"]; if (!n) return;
-    n.textContent = ""; n.appendChild(tag(at ? ["ok", "Connected, last used " + ago(at)] : ["", "Waiting for Claude Code…"]));
-  }
   function drawConn(d){
-    connBox.textContent = ""; var o = d.ollabridge, a = panel("AI models"), b = panel("Assistants");
-    var row = function(name, about, end){ var r = el("div.row", {style: "grid-template-columns:minmax(0,1fr) auto"}, el("div", null, el("b", null, name), el("small", null, about)), end); return r; };
-    a.body.appendChild(row("OllaBridge", o.configured ? "Answers your chat. " + o.detail + "." : "Add its key as a secret named OLLABRIDGE_API_KEY in the Space's settings.",
-      o.configured ? tag([o.ok ? "ok" : "bad", o.ok ? "Connected" : "Problem"]) : d.settings_url ? link(d.settings_url, "Open settings", ".btn") : tag(["", "Not connected"])));
-    a.body.appendChild(row("Matrix AI", o.configured ? "Answers when OllaBridge can't." : "Answers your chat.", tag(["ok", o.configured ? "Backup" : "Ready"])));
-    [["Claude Code", "Works on your projects, sees status and tasks, and can ask for your servers."], ["Claude Code on the web", "Links a chat at claude.ai/code to this dashboard."], ["Claude app", "The same tools in Claude on the web or desktop."]].forEach(function(x){
-      var area = el("div", {style: "grid-column:1/-1;min-width:0"}), r = row(x[0], x[1], el("button", {type: "button", "aria-label": "Connect " + x[0], on: function(){ if (area.firstChild) area.textContent = ""; else connectAssistant(area, d, x[0]); }}, "Connect"));
-      r.appendChild(area); b.body.appendChild(r);
+    connBox.textContent = ""; var o = d.ollabridge, a = panel("AI models"), b = panel("Claude"), who_ = d.assistant;
+    a.body.appendChild(el("div.row", null, who("OllaBridge", o.configured ? "Answers your chat. " + o.detail + "." : "Answers your chat with the models you choose."), o.configured ? tag([o.ok ? "ok" : "bad", o.ok ? "Connected" : "Problem"]) : tag(["", "Not connected"]),
+      el("button", {type: "button", "aria-label": (o.configured ? "Manage" : "Connect") + " OllaBridge", on: function(){ bridgeWizard(d); }}, o.configured ? "Manage" : "Connect")));
+    a.body.appendChild(el("div.row.duo", null, who("Matrix AI", o.configured ? "Answers when OllaBridge can't." : "Answers your chat."), tag(["ok", o.configured ? "Backup" : "Ready"])));
+    if (who_) b.body.appendChild(el("div.row", null, who(who_.name, "The name Claude uses here. " + usedText(who_) + "."), tag(who_.status === "active" ? ["ok", "On"] : ["warn", "Off"]), el("button", {type: "button", "aria-label": "Manage " + who_.name, on: function(){ managePerson(who_, loadConn); }}, "Manage")));
+    [["Claude Code on the web", "A chat at claude.ai/code."], ["Claude Code on your computer", "In PowerShell or a terminal."], ["Claude app", "Claude on the web, desktop or phone."]].forEach(function(x){
+      b.body.appendChild(el("div.row", null, who(x[0], x[1]), el("span"), el("button.primary", {type: "button", "aria-label": "Connect " + x[0], on: function(){ if (who_ && who_.status !== "active") managePerson(who_, loadConn); else connectClaude(d, x[0]); }}, "Connect")));
     });
-    b.body.appendChild(row("ChatGPT", "It connects only to public addresses, and this dashboard is private.", tag(["", "Not possible yet"])));
-    connBox.appendChild(a); connBox.appendChild(b); connBox.appendChild(el("p.help", null, "Assistants can't deploy or approve their own work. Claude Code can ask to run commands on a server, and only you can allow it, for a limited time. ", el("a", {href: "#settings"}, "See all services")));
+    var c = panel("Other assistants"); c.body.appendChild(el("div.row", null, who("Another assistant", "For a program that can send its own header. It gets its own name, key and permissions."), el("span"), el("button", {type: "button", on: function(){ location.hash = "access"; addPerson(); }}, "Add")));
+    c.body.appendChild(el("div.row.duo", null, who("ChatGPT", "It connects only to public addresses, and this dashboard is private."), tag(["", "Not possible yet"])));
+    connBox.appendChild(a); connBox.appendChild(b); connBox.appendChild(c); connBox.appendChild(el("p.help", null, "Assistants can't deploy or approve their own work. ", el("a", {href: "#access"}, "See what each role can do"), " or ", el("a", {href: "#settings"}, "all services"), "."));
+  }
+  function bridgeWizard(d){
+    wizard("OllaBridge", [
+      {title: "Get a key", draw: function(x){ x.appendChild(el("p", null, "In OllaBridge, create an API key for Matrix OS and copy it.")); x.appendChild(el("div", null, link(d.ollabridge_url, "Open OllaBridge", ".btn"))); }},
+      {title: "Save it", draw: function(x){ x.appendChild(steps([link(d.settings_url, "Open this Space's settings"), " and find Variables and secrets."], "Add a secret, not a variable. If it exists already, replace it.", ["Name:", copyBox("OLLABRIDGE_API_KEY")], "Value: paste the key from OllaBridge.")); }},
+      {title: "Check", draw: function(x){ x.appendChild(el("p", null, "The Space restarts by itself after you save. Then open Connectors again: OllaBridge shows “Connected”.")); }}], loadConn);
+  }
+  // the last step: wait until Claude has really been here
+  function waitPage(say){
+    return {title: "Check", draw: function(x, next){
+      var since = Date.now() - 5000, state = el("div", {role: "status"}, tag(["", "Waiting for Claude…"])), look = function(){ api("/api/people").then(function(d){ var n = d.people.filter(function(p){ return p.last_used && new Date(p.last_used) >= since && p.role === "engineer"; })[0]; if (n && state.isConnected) { state.textContent = ""; state.appendChild(tag(["ok", "Connected"])); next.textContent = "Done"; clearInterval(sheetTimer); } }, function(){}); };
+      next.textContent = "Finish later"; x.appendChild(el("p", null, say)); x.appendChild(copyBox("What is the status of my Matrix systems?")); x.appendChild(state); x.appendChild(el("p.help", {style: "margin:0"}, "This changes by itself as soon as Claude has reached Matrix OS.")); sheetTimer = setInterval(look, 4000);
+    }};
+  }
+  function connectClaude(d, name){
+    if (d.private_space && !d.read_token) return wizard(name, [
+      {title: "Create a token", draw: function(x){ x.appendChild(steps([link(d.tokens_url, "Create a Hugging Face token"), " of the type Read."], "Copy it.")); }},
+      {title: "Save it", draw: function(x){ x.appendChild(steps([link(d.settings_url || d.tokens_url, "Open this Space's settings"), " and find Variables and secrets."], ["Add a secret, not a variable, named:", copyBox("HF_READ_TOKEN")], "When the Space has restarted, come back and press Connect again.")); }}], loadConn);
+    guarded("/api/connectors/access", {}).then(function(k){
+      if (!k.matrix || (d.private_space && !k.hugging_face)) { sheet(name, "", loadConn).appendChild(el("p", {role: "alert"}, !k.matrix ? "MATRIX_BRAIN_IDENTITIES has no usable key for claude-code. Use only letters, digits, - and _." : "HF_READ_TOKEN doesn't look like a Hugging Face token. It starts with hf_.")); return; }
+      var host = d.address.replace(/^https?:\/\//, "").replace(/\/mcp$/, ""), windows = true;
+      var command = function(){ return "claude mcp add --scope user --transport http matrix-os " + d.address + (d.private_space ? ' --header "Authorization: Bearer ' + k.hugging_face + '"' : "") + ' --header "X-Matrix-Token: ' + k.matrix + '"'; };
+      if (name === "Claude Code on the web") wizard(name, [
+        {title: "Ask Claude", draw: function(x){ x.appendChild(el("p", null, "Write this in your Claude Code chat. A secure form opens there.")); x.appendChild(copyBox("Connect to Matrix OS")); }},
+        {title: "Paste the key", draw: function(x){ x.appendChild(el("p", null, "Copy the key and paste it into that form. Don't paste it into the chat.")); x.appendChild(copyKey(k.matrix, "Copy key"));
+          x.appendChild(el("details", null, el("summary", null, "If the form asks for more"), el("dl.facts", {style: "padding:12px 0"}, el("dt", null, "Host"), el("dd", null, host), el("dt", null, "Header"), el("dd", null, "X-Matrix-Token")),
+            d.private_space ? el("div", null, el("p.help", {style: "margin:0"}, "A chat that was never connected before also needs your Hugging Face token, in the header Authorization."), copyKey(k.hugging_face, "Copy Hugging Face token")) : null)); }},
+        waitPage("When you have saved the form, ask Claude:")], loadConn);
+      else if (name === "Claude app") wizard(name, [
+        {title: "Add a connector", draw: function(x){ x.appendChild(el("p", null, "In Claude, open Settings, then Connectors, and add a custom connector with this address:")); x.appendChild(copyBox(d.address)); }}].concat(d.private_space ? [
+        {title: "Sign-in", draw: function(x){ x.appendChild(el("p", null, "For sign-in, choose API key and paste this:")); x.appendChild(copyKey(k.hugging_face, "Copy Hugging Face token")); }}] : [], [
+        {title: "Matrix key", draw: function(x){ x.appendChild(el("p", null, "Add an extra header with this name:")); x.appendChild(copyBox("X-Matrix-Token")); x.appendChild(el("p", null, "And this value:")); x.appendChild(copyKey(k.matrix, "Copy key")); }},
+        waitPage("Save the connector, start a chat and ask:")]), loadConn);
+      else wizard(name, [
+        {title: "Your computer", draw: function(x){ var g = el("div", {role: "radiogroup", "aria-label": "Your computer", style: "display:grid;gap:10px"}); [["Windows", "You will use PowerShell.", true], ["Mac or Linux", "You will use the Terminal app.", false]].forEach(function(v){ var i = el("input", {type: "radio", name: "pc"}); i.checked = windows === v[2]; i.addEventListener("change", function(){ windows = v[2]; }); g.appendChild(el("label.pick", null, i, el("span", null, el("b", null, v[0]), el("small", null, v[1])))); }); x.appendChild(g); }},
+        {title: "Install Claude Code", next: "It is installed", draw: function(x){ x.appendChild(steps(windows ? "Open the Start menu, type PowerShell and open it. Don't use PuTTY: that runs on your server." : "Open the Terminal app.", ["Paste this, press Enter and wait until it finishes:", copyBox(windows ? d.install.windows : d.install.other)])); x.appendChild(el("p.help", {style: "margin:0"}, "Do you have it already? Then go on.")); }},
+        {title: "Connect it", draw: function(x){ x.appendChild(steps(windows ? "Close PowerShell and open it again. Otherwise it says that “claude” is not recognized." : "Close the Terminal window and open a new one.", ["Copy the command, paste it there and press Enter. You do this only once.", copyKey(command(), "Copy command")])); x.appendChild(el("p.help", {style: "margin:0"}, "The command contains your keys. Don't share it.")); }},
+        waitPage("Type claude and press Enter. Then ask:")], loadConn);
+    }, function(e){ if (!e.stale && e.message) { sheet(name, "", null).appendChild(el("p", {role: "alert"}, e.message)); } });
   }
 
   // settings: every service, with a link to the place where it is managed
@@ -1252,35 +1394,6 @@ details[open]>summary.os-row .disclosure{transform:rotate(180deg)}
     setBox.appendChild(el("p.help", null, "Each link opens the service, where you sign in with your own account. Keys are kept in ", link(d.settings_url, "this Space's settings"), " and are never shown here."));
     if (at) Array.prototype.forEach.call(setBox.querySelectorAll("a[aria-label]"), function(a){ if (a.getAttribute("aria-label") === at) a.focus({preventScroll: true}); });
   }
-  function connectAssistant(area, d, name){
-    if (session && !proof && !(d.private_space && !d.read_token)) { area.textContent = ""; area.appendChild(askKey("These steps contain your keys, so enter your access key to see them.", function(){ return showAssistant(area, d, name); })); return; }
-    area.appendChild(el("p.help", null, "Preparing…")); showAssistant(area, d, name).catch(function(e){ if (!e.stale) { area.textContent = ""; area.appendChild(el("p.help", {role: "alert"}, e.message)); } });
-  }
-  function showAssistant(area, d, name){
-    if (d.private_space && !d.read_token) {
-      area.textContent = "";
-      area.appendChild(steps([link(d.tokens_url, "Create a Hugging Face token"), " of the type Read."], [link(d.settings_url || d.tokens_url, "Open this Space's settings"), " and add it as a secret, not a variable, named:", copyBox("HF_READ_TOKEN")], "When the Space has restarted, come back here and press Connect again."));
-      return Promise.resolve();
-    }
-    return withKey("/api/connectors/access", {}).then(function(k){
-      area.textContent = "";
-      if (!k.matrix || (d.private_space && !k.hugging_face)) { area.appendChild(el("p.help", {role: "alert"}, !k.matrix ? "MATRIX_BRAIN_IDENTITIES has no usable token for claude-code. Use only letters, digits, - and _." : "HF_READ_TOKEN doesn't look like a Hugging Face token. It starts with hf_.")); return; }
-      if (name === "Claude Code") area.appendChild(steps("On your own computer, open the Start menu, type PowerShell and open it. Don't use PuTTY or the Terminal tab here: those run on your server.",
-        ["Install Claude Code, if you don't have it yet. Paste this, press Enter and wait until it finishes:", copyBox(d.install.windows), el("details", null, el("summary", null, "On a Mac or Linux"), copyBox(d.install.other))],
-        "Close PowerShell and open it again. Otherwise it says that “claude” is not recognized.",
-        ["Paste this and press Enter. You do this only once:", copyBox("claude mcp add --scope user --transport http matrix-os " + d.address + (d.private_space ? ' --header "Authorization: Bearer ' + k.hugging_face + '"' : "") + ' --header "X-Matrix-Token: ' + k.matrix + '"')], "Start Claude Code in any folder and ask: “What is the status of my Matrix systems?”"));
-      else if (name === "Claude Code on the web") {
-        area.appendChild(steps("In your Claude Code chat, write: “Connect to Matrix OS”. A secure form opens there.", ["Copy this key and paste it into that form. Don't paste it into the chat.", copyKey(k.matrix, "Copy key")],
-          ["When you have saved it, Claude Code connects and this changes by itself:", el("div", {id: "linkstate", role: "status", style: "margin-top:8px"})]));
-        area.appendChild(el("details", null, el("summary", null, "If the form asks for the details"), el("dl.facts", {style: "padding:12px 0"}, el("dt", null, "Host"), el("dd", null, d.address.replace(/^https?:\/\//, "").replace(/\/mcp$/, "")), el("dt", null, "Header"), el("dd", null, "X-Matrix-Token")),
-          d.private_space ? el("div", null, el("p.help", {style: "margin:0"}, "A chat that has never reached this dashboard also needs your Hugging Face token, in the header Authorization."), copyKey(k.hugging_face, "Copy Hugging Face token")) : null));
-        linkState(); return;
-      }
-      else area.appendChild(steps(["In Claude, open Settings, then Connectors, and add a custom connector with this address:", copyBox(d.address)], ["For sign-in, choose API key and paste:", copyBox(k.hugging_face || "")], ["Add an extra header named X-Matrix-Token and paste:", copyBox(k.matrix)]));
-      area.appendChild(el("p.help", null, "This contains your keys. Don't share it."));
-    });
-  }
-
   // chat
   var chatBox = el("div.chat"), chats = null, chatId = "", draft = "", chatSeq = 0, asking = false;
   function chat(box){
@@ -1358,7 +1471,7 @@ details[open]>summary.os-row .disclosure{transform:rotate(180deg)}
     $("new").hidden = me.role !== "operator" || (view !== "tasks" && view !== "overview");
     $("refresh").hidden = view === "chat" || view === "terminal" || view === "knowledge" || view === "runs" || view === "connectors" || view === "access" || view === "settings";
     if (typing && view === "tasks") return;   // a refresh must not take the form away
-    var box = $("view"), live = {chat: chatBox, terminal: termBox, knowledge: knowBox, connectors: connBox, settings: setBox, runs: runBox}[view];
+    var box = $("view"), live = {chat: chatBox, terminal: termBox, knowledge: knowBox, connectors: connBox, settings: setBox, runs: runBox, access: accessBox}[view];
     if (view === "settings" && live.parentNode === box && setData) drawSettings(setData[0], setData[1]);   // the live states arrive later
     if (live && live.parentNode === box) return;   // never take away a running terminal or a message being written
     box.textContent = "";
@@ -1403,10 +1516,10 @@ details[open]>summary.os-row .disclosure{transform:rotate(180deg)}
   function signOut(text){
     live = last = null; tabs.slice().forEach(function(t){ stopTerminal(t); });
     if (session) closeRequest("/api/logout");
-    token = session = proof = ""; interacted = false; gen++; if (ctl) ctl.abort(); ctl = new AbortController(); clearInterval(timer);
+    token = session = ""; interacted = false; gen++; if (ctl) ctl.abort(); ctl = new AbortController(); clearInterval(timer);
     clearSecrets(); loginBusy(false);
     adding = target = null; home.textContent = draft = ""; asking = false; chatSeq++;
-    keys = {}; servers = lab = setData = null; clearTimeout(knowTimer); know = null; termBox.textContent = chatBox.textContent = knowBox.textContent = connBox.textContent = setBox.textContent = ""; chatId = ""; chats = null; clearTimeout(accTimer); grants = asked = null; accBox.textContent = ""; $("grantform").reset(); ["srv", "conn", "grant"].forEach(function(d){ if ($(d).open) $(d).close(); }); $("signin").reset(); $("addserver").reset();
+    keys = {}; servers = lab = setData = null; clearTimeout(knowTimer); know = null; termBox.textContent = accessBox.textContent = chatBox.textContent = knowBox.textContent = connBox.textContent = setBox.textContent = ""; chatId = ""; chats = null; clearTimeout(accTimer); grants = asked = null; accBox.textContent = ""; $("grantform").reset(); ["srv", "conn", "grant", "confirm", "sheet"].forEach(function(d){ if ($(d).open) $(d).close(); }); $("signin").reset(); $("addserver").reset();
     drawer(false); taskPages = 1; filter = "open"; detailSeq++;
     $("me").textContent = $("role").textContent = "";
     me = null; data = {}; fail = {}; busy = {}; picked = detail = form = null; if ($("dlg").open) $("dlg").close();

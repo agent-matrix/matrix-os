@@ -193,12 +193,24 @@ The Settings page lists every service that Matrix uses, what it is for, whether 
 
 In Langfuse, open Tracing. Each answer of this dashboard's chat is named "Matrix OS chat", and one chat is one session under Sessions. Answers of the public chat are named "Matrix AI chat". Input and Output show the question and the answer when the variable `LANGFUSE_STORE_TEXT` is `true`, and "Text is not stored" otherwise. Keys, passwords, email addresses and long numbers are removed first, as far as patterns can find them. Matrix AI has the same variable in its own Space, and its chat page then tells visitors that chats are saved. Click a row to see the model, the time and any error. Entries named "GET /chat" are page visits recorded by older versions.
 
+## Access
+
+The operator manages everyone else on the Access page:
+
+- **Add** creates a person or assistant with a role (engineer or verifier) and permissions. The key is shown once; only its digest is stored in the database.
+- **Manage** turns access on or off, changes permissions, creates a new key or removes the person. Turning access off ends open logins, remembered browsers and server access at once.
+- People from `MATRIX_BRAIN_IDENTITIES` can be turned off and limited here. Their keys stay in that secret.
+- Operators come only from `MATRIX_BRAIN_IDENTITIES`. Nobody can become one in the dashboard, and the operator can't be locked out there.
+- Showing a key or changing access asks for your password or access key again, once in ten minutes.
+- Every change is listed under **Recent changes**. A removed name can't be used again.
+- If the database can't be read, only the operator gets in.
+
 ## Connectors
 
 The Connectors page shows what answers the chat and how to connect assistants.
 
 - **Models:** OllaBridge answers first and Matrix AI is the backup. The chat says who answered. Give Matrix OS its own OllaBridge key, so that it can be revoked alone.
-- **Assistants:** press **Connect** next to Claude Code and paste the finished command into PowerShell or a terminal on your own computer, not on the server. The command takes its tokens from the Space's secrets `MATRIX_BRAIN_IDENTITIES` (the `claude-code` token) and `HF_READ_TOKEN`; only the operator can show it. The tools are at `/mcp`. If the command says that `matrix-os` already exists, run `claude mcp remove --scope user matrix-os` first.
+- **Assistants:** **Connect** opens a guide with one step at a time. Its last step waits until the assistant has really reached Matrix OS. Keys are copied with a button and not shown.
 - **ChatGPT** accepts only public addresses with OAuth or no sign-in, so it cannot connect to a private Space.
 
 ## In an incident

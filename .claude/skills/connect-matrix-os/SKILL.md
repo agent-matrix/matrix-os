@@ -21,7 +21,7 @@ Send no `Origin` header, and no key of your own: in a cloud session the saved ke
 
 ## Connect from a cloud session (claude.ai/code)
 
-1. Tell the owner where the key is: in Matrix OS, **Connectors → Claude Code on the web → Connect**, enter the access key, **Copy key**.
+1. Tell the owner where the key is: in Matrix OS, **Connectors → Claude Code on the web → Connect**. It may ask for the password or access key again. Step 2 has **Copy key**.
 2. Open the secure form with `request_credential`: host as above, `header_name` `X-Matrix-Token`. For a private Space that was never reached, do the same once for a Hugging Face **read** token with the default header.
 3. Ask the owner not to send a message while the form is open, because that closes it. If it closed, open it again when they say they are ready.
 4. Wait up to a minute after it is saved, then check again. If the other key stopped working, the form replaced it: ask for that one again.
@@ -29,7 +29,7 @@ Send no `Origin` header, and no key of your own: in a cloud session the saved ke
 
 Never accept a key in the chat, and never repeat one. If one is pasted there, tell the owner to replace it.
 
-On the owner's own computer it is one command, shown under **Connectors → Claude Code**.
+On the owner's own computer it is one command, shown under **Connectors → Claude Code on your computer**.
 
 ## What you can do
 

@@ -17,6 +17,7 @@ class Gateway:
     def __init__(self, path, spec=SPEC):
         ids = Identities(json.dumps(spec))
         self.server = make_server(ids, Ledger(path, ids), port=0)
+        self.people = ids.people
         threading.Thread(target=self.server.serve_forever, args=(.02,), daemon=True).start()
 
     def call(self, path, body=None, **headers):
@@ -79,8 +80,8 @@ def test_the_cookie_alone_is_not_a_login(start):
     assert gateway.call("/api/device/remember", {"keep": True}, Cookie=cookie)[0] == 401
     for bad in ("", "x", "A" * 43):
         assert gateway.open("__Host-matrix_device=" + bad) is None
-    session = gateway.open(cookie)   # it never reaches what needs the key itself
-    assert gateway.call("/api/connectors/access", {}, X_Matrix_Session=session)[0] == 403
+    session = gateway.open(cookie)   # it never reaches what needs the key or a confirmation
+    assert gateway.call("/api/connectors/access", {}, X_Matrix_Session=session)[0] == 428
     assert gateway.call("/mcp", {}, X_Matrix_Session=session)[0] == 403
 
 
