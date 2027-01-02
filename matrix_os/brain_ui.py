@@ -286,6 +286,7 @@ details[open]>summary.os-row .disclosure{transform:rotate(180deg)}
       <hr>
       <a href="#chat"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H10l-5 4v-4H4z"/></svg>Chat</a>
       <a href="#terminal" id="nav-terminal"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 10l3 2-3 2M12 15h4"/></svg>Terminal</a>
+      <a href="#runs" id="nav-runs"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7zM4 5v14"/></svg>Runs</a>
       <a href="#knowledge" id="nav-knowledge"><svg viewBox="0 0 24 24"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11"/></svg>Knowledge</a>
       <a href="#connectors" id="nav-connectors"><svg viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/></svg>Connectors</a>
       <a href="#activity"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>AI activity</a>
@@ -510,11 +511,11 @@ details[open]>summary.os-row .disclosure{transform:rotate(180deg)}
   }
 
   // views
-  var VIEWS = {overview: "Overview", decisions: "Decisions", agents: "Agents", repositories: "Repositories", systems: "Systems", tasks: "Tasks", chat: "Chat", terminal: "Terminal", knowledge: "Knowledge", connectors: "Connectors", activity: "AI activity", access: "Access", settings: "Settings"};
+  var VIEWS = {overview: "Overview", decisions: "Decisions", agents: "Agents", repositories: "Repositories", systems: "Systems", tasks: "Tasks", chat: "Chat", terminal: "Terminal", knowledge: "Knowledge", runs: "Runs", connectors: "Connectors", activity: "AI activity", access: "Access", settings: "Settings"};
   var SUBS = {decisions: "Review evidence, repairs and blocked checks for your tasks.",
     agents: "Engineers and verifiers assigned to your tasks. Assignments do not indicate who is online.",
     repositories: "Grouped by the target recorded on each task. GitHub status is not checked here.",
-    systems: "Every part of Matrix, checked live.", tasks: "Work for the engineers, checked by someone else.", terminal: "Work on your servers, or safely in the sandbox.", knowledge: "The documents the chat can look things up in.", connectors: "What answers the chat, and which assistants can work with Matrix OS.", activity: "What Matrix AI did in the last 24 hours.", access: "Who you are and what this dashboard can do.", settings: "Every service Matrix uses, and where to manage it."};
+    systems: "Every part of Matrix, checked live.", tasks: "Work for the engineers, checked by someone else.", terminal: "Work on your servers, or safely in the sandbox.", knowledge: "The documents the chat can look things up in.", runs: "Approve one governed check, then accept or reject its evidence.", connectors: "What answers the chat, and which assistants can work with Matrix OS.", activity: "What Matrix AI did in the last 24 hours.", access: "Who you are and what this dashboard can do.", settings: "Every service Matrix uses, and where to manage it."};
   function wait(key){ return el("p.empty", null, fail[key] || "Loading…"); }
   function items(key){ return data[key] && !fail[key] ? data[key].items : null; }
   function serviceRow(s){ return el("div.row", null, el("div", null, el("b", null, s.name), el("small", null, s.about)), el("div.num", null, s.ms == null ? "" : dur(s.ms)), tag(s.state === "unknown" ? ["", s.detail] : STATE[s.state] || STATE.unknown)); }
@@ -1051,6 +1052,49 @@ details[open]>summary.os-row .disclosure{transform:rotate(180deg)}
     });
   }
 
+  // governed runs
+  var runBox = el("div.stack"), VERDICT = {pass: ["ok", "Passed"], fail: ["bad", "Failed"], blocked: ["bad", "Blocked"], cancelled: ["", "Cancelled"], uncertain: ["bad", "Uncertain"], unresolved: ["bad", "Needs reconciliation"]};
+  function runs(box){
+    box.appendChild(runBox); if (!runBox.firstChild) runBox.appendChild(el("p.empty", null, "Checking…"));
+    if (me.role !== "operator") { runBox.textContent = ""; runBox.appendChild(el("div.panel", null, el("p.empty", null, "Only the operator can start or review runs."))); return; }
+    loadRuns();
+  }
+  function loadRuns(){ api("/api/pilot").then(drawRuns, function(e){ if (!e.stale) { runBox.textContent = ""; runBox.appendChild(el("div.panel", null, el("p.empty", null, e.message))); } }); }
+  function repairPanel(list){
+    var p = panel("Repairs"), STATES = {waiting_approval: ["warn", "Waiting for you"], approved: ["ok", "Approved"], rejected: ["bad", "Rejected"], repaired: ["ok", "Repaired"], blocked: ["bad", "Blocked"], checking: ["", "Checking"]};
+    list.forEach(function(r){
+      var decide = function(ok){ return function(){ if (!confirm(ok ? "Approve exactly this patch?" : "Reject this patch?")) return; api("/api/pilot/repairs/" + r.id + "/decision", {accepted: ok, patch_ref: r.patch_ref}).then(loadRuns, function(e){ if (!e.stale) alert(e.message); }); }; };
+      var changes = (r.patch || "").split("\n").filter(function(l){ return /^[+-](?![+-])/.test(l); });
+      var info = el("div", {style: "min-width:0;flex:1 1 320px"}, el("b", null, r.repository), el("small", null, r.file + " · " + (r.coder === "fixture" ? "fixed test answer" : "proposed by " + r.coder) + " · " + ago(r.created_at) + (r.seeded ? " · failure seeded on purpose" : "")));
+      if (changes.length) info.appendChild(el("pre", {style: "overflow:auto;margin:8px 0 0;font-size:12px;max-width:100%"}, changes.join("\n")));
+      if (r.decision) info.appendChild(el("small", null, (r.decision.accepted ? "Approved by " : "Rejected by ") + r.decision.reviewer + (r.repaired_commit ? " · checked again in the private copy" : "")));
+      p.body.appendChild(el("div.row", {style: "flex-wrap:wrap"}, info, tag(STATES[r.state] || ["", r.state]), r.state === "waiting_approval" ? el("div.tools", null, el("button.quiet", {type: "button", on: decide(false)}, "Reject patch"), el("button", {type: "button", on: decide(true)}, "Approve patch")) : null));
+    });
+    return p;
+  }
+  function drawRuns(d){
+    runBox.textContent = "";
+    if (!d.enabled) { var off = panel("Governed runs are off"); off.body.appendChild(el("p", {style: "padding:16px;margin:0"}, "This installation cannot start runs. An operator enables them on a machine where the Matrix services run locally, by setting MATRIX_PILOT.")); runBox.appendChild(off); return; }
+    var p = d.profile, a = panel("Approve one check", p.profile), msg = el("p.error", {role: "alert"});
+    var go = el("button.primary", {type: "button", on: function(){ go.disabled = true; msg.textContent = ""; go.textContent = "Running…";
+      api("/api/pilot/runs", {approve: true}).then(loadRuns, function(e){ if (e.stale) return; go.disabled = false; go.textContent = "Approve and run"; msg.textContent = e.message; }); }}, "Approve and run");
+    a.body.appendChild(figures([["Tool", p.tool], ["Calls", String(p.limits.tool_calls)], ["AI tokens", String(p.limits.tokens)], ["Time limit", p.limits.seconds + " s"]]));
+    a.body.appendChild(el("div", {style: "padding:16px;display:grid;gap:8px"}, el("p.help", {style: "margin:0"}, "You approve one call of the pinned hello tool, in a sandbox without network. MatrixLab checks the answer. Your name is recorded as the reviewer. Nothing is published or deployed."), el("div.tools", null, go), msg));
+    var b = panel("Recent runs"); if (!d.runs.length) b.body.appendChild(el("p.empty", null, "No runs yet."));
+    d.runs.forEach(function(r){
+      var decide = function(ok){ return function(){ if (!confirm(ok ? "Accept this evidence?" : "Reject this evidence?")) return; api("/api/pilot/runs/" + encodeURIComponent(r.run_id) + "/review", {accepted: ok}).then(loadRuns, function(e){ if (!e.stale) alert(e.message); }); }; };
+      var took = (r.steps || []).filter(function(s){ return s.name !== "review"; }).map(function(s){ return s.name + " " + dur(Math.round((s.ended - s.started) / 1e6)); }).join(" · ");
+      var tools = r.review ? tag(r.review.accepted ? ["ok", "Accepted by " + r.review.reviewer] : ["bad", "Rejected by " + r.review.reviewer])
+        : r.verdict === "pass" ? el("div.tools", null, el("button.quiet", {type: "button", on: decide(false)}, "Reject"), el("button", {type: "button", on: decide(true)}, "Accept"))
+        : r.verdict && r.verdict !== "unresolved" && r.verdict !== "blocked" ? el("button.quiet", {type: "button", on: decide(false)}, "Record rejection") : null;
+      b.body.appendChild(el("div.row", null, el("div", null, el("b", null, r.run_id), el("small", null, "Approved by " + r.requested_by + " · " + ago(r.created_at) + (r.settlement ? " · " + r.settlement.tool_calls + " call charged" : "")), took ? el("small", null, took) : null),
+        tag(VERDICT[r.verdict] || ["", r.verdict || "Pending"]), tools));
+    });
+    runBox.appendChild(a); runBox.appendChild(b);
+    if (d.repairs.length) runBox.appendChild(repairPanel(d.repairs));
+    runBox.appendChild(el("p.help", {style: "margin:0"}, "A pass is a calibration of the pinned fixture. It does not mark any release as tested."));
+  }
+
   // connectors
   var connBox = el("div.stack");
   function connectors(box){
@@ -1201,13 +1245,13 @@ details[open]>summary.os-row .disclosure{transform:rotate(180deg)}
     badge("n-tasks", openTasks().filter(function(t){ return taskInfo(t.status)[0] === "bad"; }).length);
     $("title").textContent = VIEWS[view]; $("sub").textContent = SUBS[view] || ""; $("sub").hidden = !SUBS[view];
     $("new").hidden = me.role !== "operator" || (view !== "tasks" && view !== "overview");
-    $("refresh").hidden = view === "chat" || view === "terminal" || view === "knowledge" || view === "connectors" || view === "access" || view === "settings";
+    $("refresh").hidden = view === "chat" || view === "terminal" || view === "knowledge" || view === "runs" || view === "connectors" || view === "access" || view === "settings";
     if (typing && view === "tasks") return;   // a refresh must not take the form away
-    var box = $("view"), live = {chat: chatBox, terminal: termBox, knowledge: knowBox, connectors: connBox, settings: setBox}[view];
+    var box = $("view"), live = {chat: chatBox, terminal: termBox, knowledge: knowBox, connectors: connBox, settings: setBox, runs: runBox}[view];
     if (view === "settings" && live.parentNode === box && setData) drawSettings(setData[0], setData[1]);   // the live states arrive later
     if (live && live.parentNode === box) return;   // never take away a running terminal or a message being written
     box.textContent = "";
-    ({overview: overview, decisions: decisions, agents: agents, repositories: repositories, systems: systems, tasks: tasks, activity: activity, access: access, chat: chat, terminal: terminal, knowledge: knowledge, connectors: connectors, settings: settings})[view](box);
+    ({overview: overview, decisions: decisions, agents: agents, repositories: repositories, systems: systems, tasks: tasks, activity: activity, access: access, chat: chat, terminal: terminal, knowledge: knowledge, runs: runs, connectors: connectors, settings: settings})[view](box);
   }
   function route(){ var h = location.hash.slice(1); view = Object.hasOwn(VIEWS, h) ? h : location.pathname === "/monitor" ? "activity" : "overview"; if (me) { drawer(false); form = null; draw(); if (view !== "chat" && view !== "terminal") $("title").focus({preventScroll: true});   // those two focus their own input
       scrollTo(0, 0); } }
@@ -1280,7 +1324,7 @@ details[open]>summary.os-row .disclosure{transform:rotate(180deg)}
       if (attempt !== gen) return;
       $("auth").reset(); clearSecrets();
       me = s; $("me").textContent = s.name; $("role").textContent = s.role.charAt(0).toUpperCase() + s.role.slice(1);
-      $("nav-terminal").hidden = !s.terminal; $("nav-settings").hidden = $("nav-connectors").hidden = $("nav-knowledge").hidden = s.role !== "operator"; $("sport").defaultValue = s.ssh_port || 22; $("porthelp").hidden = !s.ssh_port || s.ssh_port === 22; $("gate").hidden = true; $("app").hidden = false; route(); refresh();
+      $("nav-terminal").hidden = !s.terminal; $("nav-settings").hidden = $("nav-connectors").hidden = $("nav-knowledge").hidden = $("nav-runs").hidden = s.role !== "operator"; $("sport").defaultValue = s.ssh_port || 22; $("porthelp").hidden = !s.ssh_port || s.ssh_port === 22; $("gate").hidden = true; $("app").hidden = false; route(); refresh();
       timer = setInterval(function(){ if (!document.hidden) refresh(); }, 60000);
     } catch (e) {
       if (attempt === gen && !e.stale) signOut(e.message);

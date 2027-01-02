@@ -160,6 +160,38 @@ def cmd_serve(args) -> int:
     return 0
 
 
+def cmd_pilot(args) -> int:
+    """The opt-in hello-v1 pilot. Off unless MATRIX_PILOT=1."""
+    import json
+
+    from .pilot import Pilot, PilotError
+
+    try:
+        pilot = Pilot()
+        if args.action == "describe":
+            out = pilot.describe()
+        elif args.action == "run":
+            if not args.reviewer:
+                raise PilotError("--reviewer is required: name the person approving this run")
+            out = pilot.start(args.reviewer)
+        elif args.action == "list":
+            out = pilot.runs()
+        elif args.action == "resume":
+            out = pilot.resume(args.run_id)
+        elif args.action == "export":
+            out = pilot.export(args.run_id)
+        else:
+            if not args.reviewer:
+                raise PilotError("--reviewer is required")
+            out = pilot.review(args.run_id, reviewer=args.reviewer, accepted=args.action == "accept")
+    except (PilotError, KeyError) as exc:
+        print(f"pilot: {exc}")
+        return 2
+    print(json.dumps(out, indent=2))
+    verdict = out.get("verdict") if isinstance(out, dict) else None
+    return 0 if args.action != "run" or verdict == "pass" else 1
+
+
 def cmd_doctor(args) -> int:
     cfg = Config.load()
     print(f"matrix-os {__version__}")
@@ -226,6 +258,12 @@ def build_parser() -> argparse.ArgumentParser:
     srv.add_argument("--host", default="127.0.0.1")
     srv.add_argument("--port", type=int, default=8080)
     srv.set_defaults(func=cmd_serve)
+
+    pil = sub.add_parser("pilot", help="opt-in hello-v1 pilot: one approved, isolated call")
+    pil.add_argument("action", choices=["describe", "run", "list", "resume", "accept", "reject", "export"])
+    pil.add_argument("run_id", nargs="?", default="")
+    pil.add_argument("--reviewer", default="", help="the person approving the run or its result")
+    pil.set_defaults(func=cmd_pilot)
 
     doc = sub.add_parser("doctor", help="report config and reachability")
     doc.set_defaults(func=cmd_doctor)

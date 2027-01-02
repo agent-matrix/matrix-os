@@ -306,7 +306,7 @@ git-ignored.
 - [Governance kernel](docs/governance-kernel.md) · [Safety constitution](docs/safety-constitution.md)
 - [Memory system](docs/memory-system.md)
 - [AI coder workflow](docs/ai-coder-workflow.md) · [ADR 0001 — GitPilot default coder](docs/adr/0001-gitpilot-default-coder.md)
-- [Living Matrix maintenance pilot](docs/maintenance-v2.md) · [Roadmap](docs/roadmap.md)
+- [Run the Living Matrix pilot end to end](docs/living-matrix-pilot.md) · [Living Matrix maintenance pilot](docs/maintenance-v2.md) · [Roadmap](docs/roadmap.md)
 
 ### Research
 

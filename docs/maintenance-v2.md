@@ -1,6 +1,6 @@
 # LM-001 · Recover one offline maintenance run
 
-This pilot covers the pinned hello fixture from [the LM-001 plan](https://github.com/agent-matrix/matrix-os/pull/14). It has no production entry point. The public kernel, CLI and dashboard keep their existing entry points. No server, provider or package needs to run for the focused check.
+This pilot covers the pinned hello fixture from [the LM-001 plan](https://github.com/agent-matrix/matrix-os/pull/14). It has no production entry point. An opt-in local entry point now connects it to real services on loopback: see [Run the Living Matrix pilot](living-matrix-pilot.md). The public kernel, CLI and dashboard keep their existing entry points. No server, provider or package needs to run for the focused check.
 
 ## Reproduce
 
