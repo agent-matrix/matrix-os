@@ -139,6 +139,17 @@ def test_polling_never_extends_idle_deadline(clock, gateway):
     assert gateway("/api/session", headers=KEY_AUTH)[0] == 200
 
 
+def test_a_remembered_browser_is_not_idle_after_minutes():
+    now = [0]
+    store = brain_sessions.DashboardSessions(lambda _key: None, lambda: now[0])
+    key = store.digest(store.issue(("owner", "operator")))
+    store.extend(key)
+    now[0] = brain_sessions.LIFETIME_SECONDS - 1
+    assert store.resolve(key)
+    now[0] += 1
+    assert store.resolve(key) is None
+
+
 def test_activity_and_absolute_deadlines():
     now, disconnected = [0], []
     store = brain_sessions.DashboardSessions(disconnected.append, lambda: now[0])

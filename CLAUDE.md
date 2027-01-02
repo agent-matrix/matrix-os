@@ -21,4 +21,4 @@
 
 - The `matrix-os` MCP server loads from `.mcp.json` when Claude Code starts in this repository; approve it once. `systems_status` and `run_tests` need no login. The task and knowledge tools need the tokens described in `docs/OPERATIONS.md`.
 - Use the `improve-matrix-os` skill for changes to the dashboard.
-- Never merge, deploy to the Space, or change its settings without the owner's explicit approval.
+- Never merge to `master` or change the Space's settings without the owner's explicit approval. A merge deploys: `.github/workflows/integration.yml` sends every tested push on `master` to the Space.

@@ -32,7 +32,8 @@ async function check(browser, mobile) {
   const noStorage = async () => {
     assert(await page.evaluate(async () =>
       localStorage.length === 0 && sessionStorage.length === 0 && !(await indexedDB.databases()).length));
-    assert(!(await page.context().cookies()).length);
+    // at most the remembered-browser cookie, which no script can read
+    assert((await page.context().cookies()).every(c => c.name === "__Host-matrix_device" && c.httpOnly && c.secure));
   };
   const submit = async path => {
     const [response] = await Promise.all([
@@ -115,12 +116,24 @@ async function check(browser, mobile) {
   assert(renewed && renewed !== id);
   secrets.push(renewed);
   await page.waitForSelector("#app");
-  await page.waitForLoadState("networkidle");
-  const revoked = await page.evaluate(async sessionID =>
+  await page.waitForFunction(() => document.querySelector("#me").textContent === "operator");
+  const revoke = sessionID => page.evaluate(async value =>
     (await fetch("/api/logout", {method: "POST", headers: {
-      "X-Matrix-Session": sessionID, "Content-Type": "application/json"
-    }, body: "{}"})).ok, renewed);
-  assert(revoked);
+      "X-Matrix-Session": value, "Content-Type": "application/json"
+    }, body: "{}"})).ok, sessionID);
+  assert(await revoke(renewed));
+  // a remembered browser gets a new session by itself
+  const [reopened] = await Promise.all([
+    page.waitForResponse(origin + "/api/device/open"), page.click("#refresh")
+  ]);
+  const again = (await reopened.json()).session;
+  assert(again && again !== renewed);
+  secrets.push(again);
+  await page.waitForSelector("#app");
+  await page.waitForFunction(() => document.querySelector("#me").textContent === "operator");
+  // without the cookie it has to sign in again
+  await page.context().clearCookies();
+  assert(await revoke(again));
   await page.click("#refresh");
   await page.waitForSelector("#gate");
   assert(await page.isHidden("#app") && !(await page.textContent("#me")));
