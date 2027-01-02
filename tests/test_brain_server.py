@@ -102,6 +102,30 @@ class BrainTest(unittest.TestCase):
         self.assertEqual(self.call("/v1/tasks","other")[1]["tasks"],[])
         self.assertEqual(len(self.call("/v1/tasks","dot")[1]["tasks"]),1)
 
+    def test_task_activity_is_read_only_and_participant_scoped(self):
+        path = "/api/task-activity"
+        self.assertEqual(self.create()[0], 200)
+        self.assertEqual(self.call("/v1/tasks/task-1/implementation", "claude-code", IMPLEMENT)[0], 200)
+        self.assertEqual(self.call(path)[0], 401)
+        self.assertEqual(self.call(path, "owner", {})[0], 404)
+        self.assertEqual(self.call(path, "other"), (200, {"items": []}))
+        history = self.call("/v1/tasks/task-1", "owner")[1]["events"]
+        expected = [{"task_id": CREATE["id"], "target": CREATE["target"],
+                     "actor": event["actor"], "kind": event["kind"], "status": event["status"],
+                     "created_at": event["created_at"]} for event in reversed(history)]
+        for participant in ("owner", "claude-code", "dot"):
+            self.assertEqual(self.call(path, participant), (200, {"items": expected}))
+
+    def test_task_activity_limits_after_visibility_filter(self):
+        for i in range(14):
+            task = {**CREATE, "id": f"task-{i}", "event_id": f"create-{i}",
+                    "verifier": "other" if i == 13 else "dot"}
+            self.assertEqual(self.call("/v1/tasks", "owner", task)[0], 200)
+        code, result = self.call("/api/task-activity", "dot")
+        self.assertEqual(code, 200)
+        self.assertEqual([item["task_id"] for item in result["items"]],
+                         [f"task-{i}" for i in range(12, 0, -1)])
+
     def test_engineer_cannot_verify_self(self):
         self.create()
         self.call("/v1/tasks/task-1/implementation","claude-code",IMPLEMENT)

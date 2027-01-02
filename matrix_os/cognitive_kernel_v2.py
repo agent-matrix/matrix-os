@@ -5,7 +5,7 @@ for the distributed stack.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Dict, List, Optional
 
 from .adapters import (
@@ -18,6 +18,7 @@ from .adapters import (
     MatrixContextMemory,
 )
 from .config import Config
+from .contracts import validate
 from .util import new_id
 
 
@@ -64,16 +65,15 @@ class CognitiveKernelV2:
             HttpHiveDriver.from_config(self.config) if self.config.services.get("hive") else None
         )
 
-    def run(
+    def prepare(
         self,
         goal: str,
         *,
         scope: str = "/",
         capabilities: List[str] | None = None,
         human_approved: bool = False,
-        workspace: Dict | None = None,
-        tenant: Dict | None = None,
     ) -> CognitiveRunV2:
+        """Obtain a plan and grants without creating or submitting a workflow."""
         run_id = new_id("run")
         trace_id = new_id("trace")
 
@@ -81,8 +81,13 @@ class CognitiveKernelV2:
         context = self.context.retrieve(goal, scope=scope, limit=8)
         plan = self.ai.plan(goal, context=context, capabilities=capabilities or [])
 
+        validate("plan-ir-v2", plan)
+
         # Govern.
         grant = self.guardian.evaluate(plan)
+        validate("policy-grant", grant)
+        if grant["plan_id"] != plan["plan_id"]:
+            raise ValueError("policy belongs to a different plan")
         decision = grant["decision"]
         reasons = self.guardian.reasons(grant)
 
@@ -99,43 +104,58 @@ class CognitiveKernelV2:
 
         # Fund -> Compile.
         budget = self.treasury.grant(plan)
+        validate("budget-grant", budget)
+        if budget["plan_id"] != plan["plan_id"]:
+            raise ValueError("budget belongs to a different plan")
         graph = self.architect.compile(plan)
+        validate("work-graph-v1", graph)
+        if graph["plan_id"] != plan["plan_id"]:
+            raise ValueError("graph belongs to a different plan")
+        return CognitiveRunV2(
+            run_id, trace_id, goal, "compiled", plan=plan, policy_grant=grant,
+            budget_grant=budget, work_graph=graph, reasons=reasons,
+        )
 
-        runtime_run: Dict = {}
+    def run(
+        self,
+        goal: str,
+        *,
+        scope: str = "/",
+        capabilities: List[str] | None = None,
+        human_approved: bool = False,
+        workspace: Dict | None = None,
+        tenant: Dict | None = None,
+    ) -> CognitiveRunV2:
+        run = self.prepare(
+            goal, scope=scope, capabilities=capabilities, human_approved=human_approved,
+        )
+        if run.status != "compiled":
+            return run
+
         if self.runtime is not None:
-            runtime_run = self.runtime.create_workflow(
-                trace_id=trace_id,
-                plan_id=plan["plan_id"],
-                graph_id=graph["graph_id"],
+            run.runtime_run = self.runtime.create_workflow(
+                trace_id=run.trace_id,
+                plan_id=run.plan["plan_id"],
+                graph_id=run.work_graph["graph_id"],
             )
 
         if self.executor is None:
-            return CognitiveRunV2(
-                run_id, trace_id, goal, "compiled",
-                plan=plan, policy_grant=grant, budget_grant=budget,
-                work_graph=graph, runtime_run=runtime_run, reasons=reasons,
-            )
+            return run
 
         execution = self.executor.submit(
-            work_graph=graph,
-            policy_grant=grant,
-            budget_grant=budget,
-            trace={"matrix_run_id": run_id, "trace_id": trace_id},
+            work_graph=run.work_graph,
+            policy_grant=run.policy_grant,
+            budget_grant=run.budget_grant,
+            trace={"matrix_run_id": run.run_id, "trace_id": run.trace_id},
             workspace=workspace or {},
             tenant=tenant or {},
         )
 
-        if self.runtime is not None and runtime_run.get("run_id"):
+        if self.runtime is not None and run.runtime_run.get("run_id"):
             self.runtime.transition(
-                runtime_run["run_id"],
+                run.runtime_run["run_id"],
                 "running",
                 event_type="hive_submitted",
                 payload={"hive_run_id": execution.get("run_id")},
             )
-
-        return CognitiveRunV2(
-            run_id, trace_id, goal, "executing",
-            plan=plan, policy_grant=grant, budget_grant=budget,
-            work_graph=graph, runtime_run=runtime_run,
-            execution=execution, reasons=reasons,
-        )
+        return replace(run, status="executing", execution=execution)

@@ -35,7 +35,18 @@ class Treasury:
 
 class Architect:
     def compile(self, plan):
-        return {"schema_version": "1.0", "graph_id": "wg1", "plan_id": "p1", "goal": plan["goal"], "nodes": [], "execution_policy": {}}
+        return {
+            "schema_version": "1.0", "graph_id": "wg1", "plan_id": "p1", "goal": plan["goal"],
+            "nodes": [{
+                "node_id": "s1", "kind": "capability", "objective": "inspect",
+                "capability": "repo.read", "depends_on": [], "risk": "low",
+                "proof": {"success_criteria": ["read"], "verifiers": ["check"]},
+            }],
+            "execution_policy": {
+                "authority": "matrix-os", "requires_policy_grant": True,
+                "requires_budget_grant": True, "verification_required": True,
+            },
+        }
 
 
 class Executor:
