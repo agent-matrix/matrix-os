@@ -906,20 +906,37 @@ details[open]>summary.os-row .disclosure{transform:rotate(180deg)}
     box.appendChild(el("p.help", null, "To add people or change tokens, edit MATRIX_BRAIN_IDENTITIES in this Space's settings."));
   }
 
+  // Some things need the access key itself, not only a login. It is asked for in place, used for one request and not kept.
+  var proof = "";
+  function withKey(path, body){
+    if (!session) return api(path, body);
+    var g = gen;
+    return fetch(path, {method: "POST", headers: {"Content-Type": "application/json", "X-Matrix-Token": proof}, body: JSON.stringify(body), cache: "no-store", signal: ctl.signal, redirect: "error"}).then(function(x){
+      return x.json().catch(function(){ return {}; }).then(function(d){ if (g !== gen) throw {stale: true}; if (!x.ok) throw new Error(x.status === 401 ? "That access key was not accepted." : d.message || "The request failed (" + x.status + ")."); return d; });
+    }, function(e){ throw g !== gen || e.name === "AbortError" ? {stale: true} : new Error("No connection to Matrix OS."); });
+  }
+  function askKey(why, next){
+    var f = el("input", {type: "password", required: true, autocomplete: "off", spellcheck: "false", autocapitalize: "none", "aria-label": "Access key", placeholder: "Paste your access key"}), m = el("p.error", {role: "alert"}), go = el("button.primary", {type: "submit"}, "Continue");
+    var form = el("form", {style: "display:grid;gap:12px;padding:8px 0"}, el("p.help", {style: "margin:0"}, why), f, m, el("div.tools", null, go));
+    form.addEventListener("submit", function(e){ e.preventDefault(); proof = f.value.trim(); f.value = ""; go.disabled = true; m.textContent = "";
+      var after = function(err){ proof = ""; if (err && !err.stale) { go.disabled = false; m.textContent = err.message; f.focus(); } }; next().then(function(){ after(); }, after); });
+    setTimeout(function(){ f.focus(); }, 0); return form;
+  }
   function passwordSetup(){
     var p = panel("Sign in with email and password", passwords ? "On" : "Off"), area = el("div", {style: "padding:16px;display:grid;gap:12px"}); p.body.appendChild(area);
-    if (session) { area.appendChild(el("p", {style: "margin:0"}, passwords ? "To change your email or password, sign out and sign in with your access key." : "To set this up, sign out and sign in with your access key.")); return p; }
+    var keyBox = session ? el("input", {id: "pkey", type: "password", required: true, autocomplete: "off"}) : null;
     var mail = el("input", {id: "pmail", type: "email", required: true, maxlength: 254, autocomplete: "username"}), one = el("input", {id: "pone", type: "password", required: true, minlength: 15, maxlength: 256, autocomplete: "new-password"}), two = el("input", {id: "ptwo", type: "password", required: true, maxlength: 256, autocomplete: "new-password"});
     var msg = el("p.error", {role: "alert"}), go = el("button.primary", {type: "submit"}, "Continue"), f = el("form", {style: "display:grid;gap:12px"}, el("p.help", {style: "margin:0"}, passwords ? "Enter a new password to replace the current one." : "Choose a password only for Matrix OS. Your access key keeps working too."),
-      el("div", null, el("label", {"for": "pmail"}, "Email"), mail), el("div", null, el("label", {"for": "pone"}, "New password, at least 15 characters"), one), el("div", null, el("label", {"for": "ptwo"}, "Repeat the password"), two), msg, el("div.tools", null, go));
+      el("div", null, el("label", {"for": "pmail"}, "Email"), mail), el("div", null, el("label", {"for": "pone"}, "New password, at least 15 characters"), one), el("div", null, el("label", {"for": "ptwo"}, "Repeat the password"), two), keyBox ? el("div", null, el("label", {"for": "pkey"}, "Your access key, to confirm it's you"), keyBox) : null, msg, el("div.tools", null, go));
     f.addEventListener("submit", function(e){
       e.preventDefault(); if (one.value !== two.value) { msg.textContent = "The passwords are different."; return; }
       go.disabled = true; msg.textContent = "";
-      api("/api/password-setup", {email: mail.value, password: one.value}).then(function(d){
-        f.reset(); area.textContent = ""; var parts = [d.settings_url ? [link(d.settings_url, "Open this Space's settings"), " and find Variables and secrets. Add each of these as a secret, not a variable. If one exists already, replace it."] : ["Add each of these to this installation's environment."]];
+      proof = keyBox ? keyBox.value.trim() : "";
+      withKey("/api/password-setup", {email: mail.value, password: one.value}).then(function(d){
+        proof = ""; f.reset(); area.textContent = ""; var parts = [d.settings_url ? [link(d.settings_url, "Open this Space's settings"), " and find Variables and secrets. Add each of these as a secret, not a variable. If one exists already, replace it."] : ["Add each of these to this installation's environment."]];
         Object.keys(d.settings).forEach(function(k){ parts.push(["Name:", copyBox(k), "Value:", copyBox(d.settings[k])]); });
         parts.push("When the Space has restarted, sign in here with your email and password."); area.appendChild(steps.apply(null, parts)); area.appendChild(el("p.help", null, "Your password is not in these values and was not saved."));
-      }, function(x){ if (x.stale) return; go.disabled = false; msg.textContent = x.message; });
+      }, function(x){ proof = ""; if (x.stale) return; go.disabled = false; msg.textContent = x.message; });
     });
     area.appendChild(f); return p;
   }
@@ -1188,9 +1205,7 @@ details[open]>summary.os-row .disclosure{transform:rotate(180deg)}
     a.body.appendChild(row("OllaBridge", o.configured ? "Answers your chat. " + o.detail + "." : "Add its key as a secret named OLLABRIDGE_API_KEY in the Space's settings.",
       o.configured ? tag([o.ok ? "ok" : "bad", o.ok ? "Connected" : "Problem"]) : d.settings_url ? link(d.settings_url, "Open settings", ".btn") : tag(["", "Not connected"])));
     a.body.appendChild(row("Matrix AI", o.configured ? "Answers when OllaBridge can't." : "Answers your chat.", tag(["ok", o.configured ? "Backup" : "Ready"])));
-    if (session) b.body.appendChild(el("p.notice", null, "Sign in with your operator access key to view connector credentials."));
     [["Claude Code", "Works on your projects, sees status and tasks, and can ask for your servers."], ["Claude app", "The same tools in Claude on the web or desktop."]].forEach(function(x){
-      if (session) { b.body.appendChild(row(x[0], x[1], tag(["", "Access key required"]))); return; }
       var area = el("div", {style: "grid-column:1/-1;min-width:0"}), r = row(x[0], x[1], el("button", {type: "button", "aria-label": "Connect " + x[0], on: function(){ if (area.firstChild) area.textContent = ""; else connectAssistant(area, d, x[0]); }}, "Connect"));
       r.appendChild(area); b.body.appendChild(r);
     });
@@ -1229,13 +1244,16 @@ details[open]>summary.os-row .disclosure{transform:rotate(180deg)}
     if (at) Array.prototype.forEach.call(setBox.querySelectorAll("a[aria-label]"), function(a){ if (a.getAttribute("aria-label") === at) a.focus({preventScroll: true}); });
   }
   function connectAssistant(area, d, name){
-    area.appendChild(el("p.help", null, "Preparing…"));
+    if (session && !proof && !(d.private_space && !d.read_token)) { area.textContent = ""; area.appendChild(askKey("These steps contain your keys, so enter your access key to see them.", function(){ return showAssistant(area, d, name); })); return; }
+    area.appendChild(el("p.help", null, "Preparing…")); showAssistant(area, d, name).catch(function(e){ if (!e.stale) { area.textContent = ""; area.appendChild(el("p.help", {role: "alert"}, e.message)); } });
+  }
+  function showAssistant(area, d, name){
     if (d.private_space && !d.read_token) {
       area.textContent = "";
       area.appendChild(steps([link(d.tokens_url, "Create a Hugging Face token"), " of the type Read."], [link(d.settings_url || d.tokens_url, "Open this Space's settings"), " and add it as a secret, not a variable, named:", copyBox("HF_READ_TOKEN")], "When the Space has restarted, come back here and press Connect again."));
-      return;
+      return Promise.resolve();
     }
-    api("/api/connectors/access", {}).then(function(k){
+    return withKey("/api/connectors/access", {}).then(function(k){
       area.textContent = "";
       if (!k.matrix || (d.private_space && !k.hugging_face)) { area.appendChild(el("p.help", {role: "alert"}, !k.matrix ? "MATRIX_BRAIN_IDENTITIES has no usable token for claude-code. Use only letters, digits, - and _." : "HF_READ_TOKEN doesn't look like a Hugging Face token. It starts with hf_.")); return; }
       if (name === "Claude Code") area.appendChild(steps("On your own computer, open the Start menu, type PowerShell and open it. Don't use PuTTY or the Terminal tab here: those run on your server.",
@@ -1244,7 +1262,7 @@ details[open]>summary.os-row .disclosure{transform:rotate(180deg)}
         ["Paste this and press Enter. You do this only once:", copyBox("claude mcp add --scope user --transport http matrix-os " + d.address + (d.private_space ? ' --header "Authorization: Bearer ' + k.hugging_face + '"' : "") + ' --header "X-Matrix-Token: ' + k.matrix + '"')], "Start Claude Code in any folder and ask: “What is the status of my Matrix systems?”"));
       else area.appendChild(steps(["In Claude, open Settings, then Connectors, and add a custom connector with this address:", copyBox(d.address)], ["For sign-in, choose API key and paste:", copyBox(k.hugging_face || "")], ["Add an extra header named X-Matrix-Token and paste:", copyBox(k.matrix)]));
       area.appendChild(el("p.help", null, "This contains your keys. Don't share it."));
-    }, function(e){ if (!e.stale) { area.textContent = ""; area.appendChild(el("p.help", {role: "alert"}, e.message)); } });
+    });
   }
 
   // chat
@@ -1369,7 +1387,7 @@ details[open]>summary.os-row .disclosure{transform:rotate(180deg)}
   function signOut(text){
     live = last = null; tabs.slice().forEach(function(t){ stopTerminal(t); });
     if (session) closeRequest("/api/logout");
-    token = session = ""; interacted = false; gen++; if (ctl) ctl.abort(); ctl = new AbortController(); clearInterval(timer);
+    token = session = proof = ""; interacted = false; gen++; if (ctl) ctl.abort(); ctl = new AbortController(); clearInterval(timer);
     clearSecrets(); loginBusy(false);
     adding = target = null; home.textContent = draft = ""; asking = false; chatSeq++;
     keys = {}; servers = lab = setData = null; clearTimeout(knowTimer); know = null; termBox.textContent = chatBox.textContent = knowBox.textContent = connBox.textContent = setBox.textContent = ""; chatId = ""; chats = null; clearTimeout(accTimer); grants = asked = null; accBox.textContent = ""; $("grantform").reset(); ["srv", "conn", "grant"].forEach(function(d){ if ($(d).open) $(d).close(); }); $("signin").reset(); $("addserver").reset();

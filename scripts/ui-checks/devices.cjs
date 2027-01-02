@@ -19,6 +19,14 @@ const login = async (p, keep) => { await p.fill("#token", "o".repeat(40)); if (k
     await p.reload(); ck(n + " reload stays in", await inside(p));
     const q = await c.newPage(); await p.close(); await q.goto(U + "/#access"); ck(n + " new tab stays in", await inside(q)); ck(n + " key field is empty", (await q.inputValue("#token")) === "");
     await q.screenshot({path: `${D}/devices-${n}.png`, fullPage: true});
+    // a remembered login has no key, so the page asks for it in place
+    await q.fill("#pmail", "me@example.com"); await q.fill("#pone", "a long fixture password"); await q.fill("#ptwo", "a long fixture password"); await q.fill("#pkey", "x".repeat(40)); await q.click("text=Continue"); await q.waitForSelector("text=That access key was not accepted.");
+    await q.fill("#pkey", "o".repeat(40)); await q.click("text=Continue"); await q.waitForSelector("text=MATRIX_ADMIN_PASSWORD_HASH"); ck(n + " password setup with the key in place", true);
+    await q.evaluate(() => location.hash = "connectors"); await q.click('[aria-label="Connect Claude Code"]'); await q.fill('[aria-label="Access key"]', "x".repeat(40)); await q.keyboard.press("Enter"); await q.waitForSelector("text=That access key was not accepted.");
+    ck(n + " a wrong key shows nothing and keeps the login", !(await q.textContent("#view")).includes("claude mcp add") && await q.isVisible("#app"));
+    await q.fill('[aria-label="Access key"]', "o".repeat(40)); await q.keyboard.press("Enter"); await q.waitForSelector("text=claude mcp add"); ck(n + " connector steps with the key in place", !(await q.content()).includes("o".repeat(40)));
+    await q.click('[aria-label="Connect Claude app"]'); ck(n + " the key is not kept", await q.isVisible('[aria-label="Access key"]')); ck(n + " connectors fit", await q.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await q.screenshot({path: `${D}/conn-${n}.png`, fullPage: true});
+    await q.evaluate(() => location.hash = "access");
     await q.click("text=Sign out everywhere"); await q.waitForSelector("text=You are signed out on every device."); await q.reload(); await q.waitForSelector("#loginButton:not([disabled])"); ck(n + " sign out everywhere holds", await q.isHidden("#app"));
     ck(n + " signs in for this visit", await login(q, false)); ck(n + " ends with the browser", (await c.cookies())[0].expires === -1);
     const out = q.waitForResponse(r => r.url().endsWith("/api/device/forget")); if (!await q.isVisible("#out")) await q.click('[aria-controls="sidebar"]'); await q.click("#out"); await out; await q.reload(); await q.waitForSelector("#loginButton:not([disabled])"); ck(n + " sign out holds", await q.isHidden("#app") && !(await c.cookies()).length);

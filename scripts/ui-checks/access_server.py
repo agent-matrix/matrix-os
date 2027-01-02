@@ -16,7 +16,9 @@ from tests.test_brain_access import ExecSsh  # noqa: E402
 key = paramiko.ECDSAKey.generate()
 key.write_private_key_file(sys.argv[2])
 ssh = ExecSsh(key)
-ids = Identities(json.dumps({"operator": {"role": "operator", "token": "o" * 40}, "claude-code": {"role": "engineer", "token": "e" * 40}}))
+os.environ["MATRIX_BRAIN_IDENTITIES"] = json.dumps({"operator": {"role": "operator", "token": "o" * 40},
+                                                 "claude-code": {"role": "engineer", "token": "e" * 40}})
+ids = Identities(os.environ["MATRIX_BRAIN_IDENTITIES"])
 ledger = Ledger(Path(tempfile.mkdtemp()) / "b.sqlite3", ids)
 with ledger.connection() as db:
     db.execute("INSERT INTO servers(id,owner,name,host,port,username,fingerprint) VALUES('s1','operator','Hub','127.0.0.1',?,'ubuntu',?)",
